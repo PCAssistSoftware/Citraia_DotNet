@@ -159,25 +159,7 @@ public class MemoryService
 
             foreach (var fact in result.Facts)
             {
-                if (string.IsNullOrWhiteSpace(fact.Content)) continue;
-
-                // Every candidate fact gets embedded up front - both to
-                // store (searchable facts) and, for pinned facts, purely to
-                // run the duplicate check below.
-                var embeddingResult = await _embeddingGenerator.GenerateAsync([fact.Content], cancellationToken: cancellationToken);
-                var embedding = embeddingResult[0].Vector.ToArray();
-
-                var closestMatch = _repository.FindMostSimilar(embedding);
-                if (closestMatch is not null && closestMatch.Value.Similarity >= MinDuplicateSimilarity) continue;
-
-                if (fact.IsPinned)
-                {
-                    _repository.SavePinned(fact.Content, embedding);
-                }
-                else
-                {
-                    _repository.SaveSearchable(fact.Content, embedding);
-                }
+                await SaveFactAsync(fact.Content, fact.IsPinned, cancellationToken);
             }
         }
         catch (Exception ex)
@@ -187,6 +169,66 @@ public class MemoryService
             // visible somewhere, even though it never blocks the turn.
             LogBestEffortFailure(nameof(ExtractAndSaveFactsAsync), ex);
         }
+    }
+
+    /// <summary>
+    /// Stores one fact unless an almost identical one is already remembered (pinned or not). Every fact gets an
+    /// embedding: a searchable one is found by it, and a pinned one still needs it for this duplicate check.
+    /// Returns false when the fact was empty or a duplicate. Throws if the embedding model cannot be reached.
+    /// Used by the automatic pick-up after a reply, the remember tool and memory pack imports.
+    /// </summary>
+    public async Task<bool> SaveFactAsync(string content, bool pinned, CancellationToken cancellationToken, DateTime? createdAt = null)
+    {
+        content = content.Trim();
+        if (content.Length == 0) return false;
+
+        var embeddingResult = await _embeddingGenerator.GenerateAsync([content], cancellationToken: cancellationToken);
+        var embedding = embeddingResult[0].Vector.ToArray();
+
+        var closestMatch = _repository.FindMostSimilar(embedding);
+        if (closestMatch is not null && closestMatch.Value.Similarity >= MinDuplicateSimilarity) return false;
+
+        if (pinned) _repository.SavePinned(content, embedding, createdAt);
+        else _repository.SaveSearchable(content, embedding, createdAt);
+        return true;
+    }
+
+    /// <summary>What the recall tool answers: every pinned fact, then the stored facts closest in meaning to the query.</summary>
+    public async Task<string> RecallTextAsync(string query, CancellationToken cancellationToken)
+    {
+        var lines = _repository.ListPinned().Select(m => $"- {m.Content} (always known)").ToList();
+        if (!string.IsNullOrWhiteSpace(query))
+        {
+            var queryResult = await _embeddingGenerator.GenerateAsync([query], cancellationToken: cancellationToken);
+            lines.AddRange(_repository.SearchSimilar(queryResult[0].Vector.ToArray())
+                .Where(r => r.Similarity >= RecallSimilarity)
+                .Take(5)
+                .Select(r => $"- {r.Item.Content} (match {r.Similarity.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)})"));
+        }
+        return lines.Count == 0 ? "Nothing is remembered yet." : string.Join("\n", lines);
+    }
+
+    // Looser than the bar for adding memories to a reply unasked: the model asked, so a weaker match is still worth showing.
+    private const double RecallSimilarity = 0.3;
+
+    /// <summary>Every stored memory as a memory pack (JSON text).</summary>
+    public string ExportPack() => MemoryPack.Write(_repository.ListAll());
+
+    /// <summary>
+    /// Adds the memories in a pack, working out each one's embedding with the current embedding model and skipping
+    /// any already remembered. Throws <see cref="FormatException"/> for a file that is not a pack.
+    /// </summary>
+    public async Task<MemoryPackImportResult> ImportPackAsync(string json, CancellationToken cancellationToken)
+    {
+        var pack = MemoryPack.Read(json);
+        int added = 0, duplicates = 0, empty = 0;
+        foreach (var entry in pack.Memories)
+        {
+            if (string.IsNullOrWhiteSpace(entry.Text)) { empty++; continue; }
+            if (await SaveFactAsync(entry.Text, entry.Pinned, cancellationToken, entry.Created)) added++;
+            else duplicates++;
+        }
+        return new MemoryPackImportResult(added, duplicates, empty);
     }
 
     /// <summary>Reuses the same crash.log file/format App.axaml.cs's own unhandled-exception handler writes to, tagged to make clear this isn't a crash.</summary>

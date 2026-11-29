@@ -693,6 +693,59 @@
     display: block;
 }
 
+/* Slash commands: the app's answer in the chat, and the suggestions shown while typing one. */
+.command-note {
+    margin: 0.4rem 0;
+    padding: 0.5rem 0.8rem;
+    border-left: 3px solid var(--accent);
+    border-radius: 6px;
+    background: var(--accent-soft);
+}
+
+.command-note-head {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    margin-bottom: 0.25rem;
+}
+
+.command-note-hint {
+    color: var(--text-muted);
+    font-size: 0.78rem;
+}
+
+.command-suggestions {
+    display: flex;
+    flex-direction: column;
+    max-height: 14rem;
+    overflow-y: auto;
+    margin: 0 0 0.35rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 6px;
+}
+
+.command-suggestion {
+    display: flex;
+    gap: 0.6rem;
+    align-items: baseline;
+    padding: 0.3rem 0.6rem;
+    border: none;
+    background: transparent;
+    color: inherit;
+    text-align: left;
+    font: inherit;
+    font-size: 0.85rem;
+    cursor: pointer;
+}
+
+.command-suggestion:hover {
+    background: var(--accent-soft);
+}
+
+.command-suggestion span {
+    color: var(--text-muted);
+}
+
 .queued-strip {
     display: flex;
     align-items: center;

@@ -193,6 +193,11 @@ public partial class MainWindow : Window
         {
             avatarViewModel.AvatarMessage += OnAvatarMessage;
             avatarViewModel.AvatarSettingsChanged += ShowAvatar;
+            avatarViewModel.CommandPicked += () =>
+            {
+                InputTextBox.Focus();
+                InputTextBox.CaretIndex = InputTextBox.Text?.Length ?? 0;
+            };
             ShowAvatar();
         }
 
@@ -248,7 +253,12 @@ public partial class MainWindow : Window
     {
         if (e.Key == Key.Enter && e.KeyModifiers != KeyModifiers.Shift && DataContext is MainViewModel viewModel)
         {
-            if (viewModel.SendCommand.CanExecute(null))
+            if (viewModel.InputIsCommand)
+            {
+                _ = viewModel.RunCommandAsync(); // answered by the app now, even while a reply runs or with no model
+                e.Handled = true;
+            }
+            else if (viewModel.SendCommand.CanExecute(null))
             {
                 viewModel.SendCommand.Execute(null);
                 e.Handled = true;

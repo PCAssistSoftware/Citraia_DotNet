@@ -39,6 +39,13 @@
         <p class="memories-empty">No other memories yet.</p>
     }
 
+    <h4>Memory packs</h4>
+    <p class="memories-intro">Save everything remembered to a file, or bring in a file saved earlier (from this or another copy of Lemon Rind). Facts already remembered are skipped.</p>
+    <div class="memory-pack-row">
+        <a class="memory-pack-export" href="/export-memories" download>Export memories</a>
+        <label class="memory-pack-import">Import memories <InputFile OnChange="ImportPackAsync" accept=".json" disabled="@_importing" /></label>
+    </div>
+
     @if (!string.IsNullOrEmpty(_statusText))
     {
         <p class="memories-status">@_statusText</p>
@@ -77,6 +84,39 @@
         catch (Exception ex)
         {
             _statusText = $"Couldn't save: {ex.Message}";
+        }
+    }
+
+    private const long MaxPackBytes = 5_000_000;
+    private bool _importing;
+
+    // Each fact's embedding is worked out again with the current embedding model, so this takes a moment for a big pack.
+    private async Task ImportPackAsync(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        _importing = true;
+        _statusText = "Importing...";
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxPackBytes));
+            var result = await MemoryService.ImportPackAsync(await reader.ReadToEndAsync(), CancellationToken.None);
+            _statusText = result.Summary;
+            Refresh();
+        }
+        catch (FormatException ex)
+        {
+            _statusText = ex.Message;
+        }
+        catch (IOException)
+        {
+            _statusText = "That file is too large to be a memory pack.";
+        }
+        catch (Exception ex)
+        {
+            _statusText = $"Couldn't import (is the embedding model available?): {ex.Message}";
+        }
+        finally
+        {
+            _importing = false;
         }
     }
 

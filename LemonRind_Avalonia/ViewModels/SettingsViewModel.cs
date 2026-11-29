@@ -421,6 +421,48 @@ public partial class SettingsViewModel : ObservableObject
         MemoriesStatusText = "Saved.";
     }
 
+    /// <summary>Settings > Memories > Export memories: writes every remembered fact as a memory pack (the window picks the file).</summary>
+    public async Task ExportMemoryPackAsync(string path)
+    {
+        try
+        {
+            await File.WriteAllTextAsync(path, _memoryService.ExportPack());
+            MemoriesStatusText = $"Exported to {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            MemoriesStatusText = $"Couldn't export: {ex.Message}";
+        }
+    }
+
+    /// <summary>
+    /// Settings > Memories > Import memories: adds the facts in a memory pack, skipping ones already remembered. Each
+    /// fact's embedding is worked out again with the current embedding model, so a big pack takes a moment.
+    /// </summary>
+    public async Task ImportMemoryPackAsync(string path)
+    {
+        MemoriesStatusText = "Importing...";
+        try
+        {
+            if (new FileInfo(path).Length > 5_000_000)
+            {
+                MemoriesStatusText = "That file is too large to be a memory pack.";
+                return;
+            }
+            var result = await _memoryService.ImportPackAsync(await File.ReadAllTextAsync(path), CancellationToken.None);
+            MemoriesStatusText = result.Summary;
+            RefreshMemories();
+        }
+        catch (FormatException ex)
+        {
+            MemoriesStatusText = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            MemoriesStatusText = $"Couldn't import (is the embedding model available?): {ex.Message}";
+        }
+    }
+
     [RelayCommand]
     private void DeleteMemory(MemoryItemViewModel? row)
     {

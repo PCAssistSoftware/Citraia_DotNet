@@ -23,7 +23,7 @@ Keeping four editions in step is not practical, so from November 2026 only two a
 - **Blazor** is kept as the .NET edition, to keep up with Microsoft's AI libraries. It gets fixes when a Lemonade release changes something, and new features when they are worth bringing across, so it will not always match the Python edition.
 - **WPF** and **Avalonia** are **archived**: no longer developed, and not tested against new Lemonade releases. Their code stays here for reference and still builds, but a future Lemonade may change something they rely on.
 
-The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The one exception is the avatar, which the Avalonia edition also has.
+The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The exceptions, which the Avalonia edition also has, are the avatar, slash commands, memory packs and the Memory module's remember and recall tools.
 
 ## Requirements
 
@@ -97,6 +97,7 @@ then browse to `http://localhost:5031`. **There is no login**, so only bind it t
 - System prompt viewer - see exactly what's currently sitting at the front of the model's context for the open chat
 - Turn context viewer - see the volatile per-turn content (time-awareness, relevant memories/knowledge) that would be added if you hit Send right now
 - Time-awareness - the model always knows the real current date/time, refreshed every turn
+- Slash commands (Blazor and Avalonia) - type `/` in the message box for `/help`, `/status`, `/models`, `/model <name>`, `/tools`, `/memories`, `/remember <fact>`, `/forget <number>` and `/new`. They are answered by the app at once and never sent to the model, so they cost nothing and work with no model loaded; start a message with `//` to send one that really begins with a slash
 
 ## Persona
 
@@ -119,6 +120,7 @@ Every capability beyond the core chat is a self-contained module, independently 
 - Scheduler - runs a saved prompt through the full tool-enabled assistant on a cron schedule
 - Knowledge Bases - lets a chat attach ingested files/folders/websites/pasted text so relevant content is folded into replies
 - Auto-backup - periodically zips the data folder (including all settings) to a separate folder as a safety net; off by default
+- Memory (Blazor and Avalonia) - the remember and recall tools: ask the assistant to "remember that..." and it saves the fact at once and says so, and it can look up what it remembers. Facts you simply mention are still picked up automatically after each reply. On by default
 
 ## Keeping prompts small
 
@@ -127,7 +129,7 @@ A deliberate design priority throughout:
 - A stable, cacheable system prompt - only genuinely stable content lives here, so Lemonade's prefix-based KV-cache can actually reuse work between turns
 - Volatile per-turn content (memories, knowledge-base results) is folded into the outgoing message only, never into the stored conversation
 - Short-term compaction - once context usage crosses a threshold, older messages get summarized into a running paragraph; nothing is lost from the actual saved transcript
-- Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories
+- Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories, where Blazor and Avalonia can also export everything remembered as a **memory pack** (a small JSON file) and import one, from this or another copy of Lemon Rind, Python edition included
 - Images are stripped from history except the newest occurrence
 - A disabled module's tools are never included in the request at all
 

@@ -13,6 +13,10 @@ public partial class ChatMessageViewModel : ObservableObject
 {
     public bool IsUser { get; }
 
+    /// <summary>Set on the app's answer to a slash command (what was typed): a note that is never saved or sent to the model.</summary>
+    public string? CommandTyped { get; init; }
+    public bool IsCommandNote => CommandTyped is not null;
+
     [ObservableProperty]
     private string _text = "";
 

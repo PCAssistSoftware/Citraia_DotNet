@@ -36,6 +36,33 @@ public partial class SettingsWindow : Window
     // StorageProvider file/folder pickers are a View-side concern, so these
     // stay plain code-behind handlers that hand the picked path to whichever
     // card's DataContext triggered them, rather than [RelayCommand]s.
+    private static readonly FilePickerFileType MemoryPackType = new("Memory pack") { Patterns = ["*.json"] };
+
+    private async void OnExportMemoriesClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel) return;
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export memories",
+            SuggestedFileName = $"lemon-rind-memories-{DateTime.Now:yyyy-MM-dd}.json",
+            DefaultExtension = "json",
+            FileTypeChoices = [MemoryPackType],
+        });
+        if (file?.TryGetLocalPath() is { } path) await viewModel.ExportMemoryPackAsync(path);
+    }
+
+    private async void OnImportMemoriesClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import memories",
+            AllowMultiple = false,
+            FileTypeFilter = [MemoryPackType, FilePickerFileTypes.All],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await viewModel.ImportMemoryPackAsync(path);
+    }
+
     private async void OnAddFileSourceClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: KnowledgeBaseCardViewModel card }) return;

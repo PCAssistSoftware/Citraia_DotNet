@@ -28,11 +28,12 @@ public class MemoryRepository(AppDatabase database)
     /// FindMostSimilar can catch a re-extracted restatement of a fact
     /// already known.
     /// </summary>
-    public string SavePinned(string content, float[]? embedding) => Save(content, isPinned: true, embedding);
+    public string SavePinned(string content, float[]? embedding, DateTime? createdAt = null) => Save(content, isPinned: true, embedding, createdAt);
 
-    public string SaveSearchable(string content, float[]? embedding) => Save(content, isPinned: false, embedding);
+    public string SaveSearchable(string content, float[]? embedding, DateTime? createdAt = null) => Save(content, isPinned: false, embedding, createdAt);
 
-    private string Save(string content, bool isPinned, float[]? embedding)
+    // createdAt is given when a memory pack is imported, so a fact keeps the date it was first remembered.
+    private string Save(string content, bool isPinned, float[]? embedding, DateTime? createdAt)
     {
         var id = Guid.NewGuid().ToString();
         using var connection = database.OpenConnection();
@@ -45,7 +46,7 @@ public class MemoryRepository(AppDatabase database)
         command.Parameters.AddWithValue("@content", content);
         command.Parameters.AddWithValue("@isPinned", isPinned ? 1 : 0);
         command.Parameters.AddWithValue("@embedding", embedding is null ? DBNull.Value : VectorMath.ToBytes(embedding));
-        command.Parameters.AddWithValue("@createdAt", DateTime.UtcNow.ToString("o"));
+        command.Parameters.AddWithValue("@createdAt", (createdAt?.ToUniversalTime() ?? DateTime.UtcNow).ToString("o"));
         command.ExecuteNonQuery();
         return id;
     }

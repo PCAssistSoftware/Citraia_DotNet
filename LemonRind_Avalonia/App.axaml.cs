@@ -81,6 +81,7 @@ public partial class App : Application
         builder.Services.AddSingleton<EmbeddingClientFactory>();
         builder.Services.AddSingleton<MemoryRepository>();
         builder.Services.AddSingleton<MemoryService>();
+        builder.Services.AddSingleton<SlashCommands>();
         builder.Services.AddSingleton<ConversationCompactionService>();
 
         // Web search/reader/file system tools, the first real
@@ -104,6 +105,7 @@ public partial class App : Application
         builder.Services.AddSingleton<IAssistantModule, WebSearchModule>();
         builder.Services.AddSingleton<IAssistantModule, WebReaderModule>();
         builder.Services.AddSingleton<IAssistantModule, FileSystemModule>();
+        builder.Services.AddSingleton<IAssistantModule, LemonRindAvalonia.Modules.Memory.MemoryModule>();
 
         // RAG knowledge bases (files/folders/websites/pasted text,
         // chunked/embedded/stored, one attached per chat at a time).

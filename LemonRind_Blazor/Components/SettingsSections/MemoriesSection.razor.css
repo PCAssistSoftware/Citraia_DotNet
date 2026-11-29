@@ -38,6 +38,33 @@
     font-size: 0.85rem;
 }
 
+.memory-pack-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    align-items: center;
+    margin: 0.4rem 0 0.6rem;
+}
+
+.memory-pack-export,
+.memory-pack-import {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.45rem 0.9rem;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    color: inherit;
+    text-decoration: none;
+    font-size: 0.9rem;
+    cursor: pointer;
+}
+
+/* ::deep - the <input> is rendered by the InputFile child component, which scoped CSS does not reach on its own. */
+.memory-pack-import ::deep input[type=file] {
+    font-size: 0.8rem;
+}
+
 .memories-status {
     color: var(--text-muted);
     font-size: 0.85rem;

@@ -161,6 +161,14 @@
                         <TextBlock Text="No other memories yet." Foreground="{DynamicResource TextMuted}" FontStyle="Italic" Margin="0,4,0,0"
                                    IsVisible="{Binding !HasSearchableMemories}" />
 
+                        <TextBlock Text="Memory packs" FontWeight="Bold" Margin="0,12,0,0" />
+                        <TextBlock Text="Save everything remembered to a file, or bring in a file saved earlier (from this or another copy of Lemon Rind). Facts already remembered are skipped."
+                                   Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                            <Button Content="Export memories" Click="OnExportMemoriesClick" />
+                            <Button Content="Import memories" Click="OnImportMemoriesClick" />
+                        </StackPanel>
+
                         <TextBlock Text="{Binding MemoriesStatusText}" Foreground="{DynamicResource TextMuted}" Margin="0,12,0,8" />
                     </StackPanel>
 

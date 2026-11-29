@@ -27,7 +27,9 @@
 @inject AppSettings Settings
 @inject ImageGenerationService ImageGenerationService
 @inject IJSRuntime JS
+@inject SlashCommands Commands
 @implements IDisposable
+@implements ISlashCommandHost
 
 <PageTitle>Lemon Rind (Blazor test)</PageTitle>
 
@@ -206,6 +208,16 @@
         <div class="messages">
             @foreach (var message in _messages)
             {
+                @if (message.IsCommandNote)
+                {
+                    @* The app's answer to a slash command: shown here only, never saved or sent to the model. *@
+                    <div class="command-note">
+                        <div class="command-note-head"><Icon Name="terminal" Size="14" /> <strong>@message.CommandTyped</strong> <span class="command-note-hint">answered by the app, not sent to the assistant</span></div>
+                        <div class="bubble-text">@RenderMarkdown(message.Text)</div>
+                    </div>
+                }
+                else
+                {
                 @if (!string.IsNullOrEmpty(message.DateDividerText))
                 {
                     <div class="date-divider"><span>@message.DateDividerText</span></div>
@@ -269,7 +281,7 @@
                         // part way. The button asks the model to carry on; it is only offered on the newest reply.
                         <div class="cutoff-note">
                             The reply reached the output limit (thinking counts towards it), so it may be incomplete.
-                            @if (!_isBusy && ReferenceEquals(message, _messages.LastOrDefault()))
+                            @if (!_isBusy && ReferenceEquals(message, _messages.LastOrDefault(m => !m.IsCommandNote)))
                             {
                                 <button class="cutoff-continue" @onclick="ContinueReplyAsync">Continue</button>
                             }
@@ -291,6 +303,7 @@
                     }
                 </div>
                 </div>
+                }
             }
         </div>
 
@@ -325,6 +338,17 @@
                 @if (_steeringHandedOver is null)
                 {
                     <button class="remove-attachment" title="Do not send this" @onclick="CancelQueuedMessages"><Icon Name="x" Size="13" /></button>
+                }
+            </div>
+        }
+
+        @if (SlashCommands.Suggestions(_inputText) is { Count: > 0 } commandSuggestions)
+        {
+            @* While a slash command is being typed: the commands that match, to click on. *@
+            <div class="command-suggestions">
+                @foreach (var command in commandSuggestions)
+                {
+                    <button class="command-suggestion" @onclick="() => PickCommandAsync(command)"><strong>@command.Usage</strong> <span>@command.Summary</span></button>
                 }
             </div>
         }
@@ -900,7 +924,7 @@
     private bool _isToolsSentOpen;
 
     /// <summary>The Stats tab's "Tool calls this turn" doesn't duplicate state - it's just whichever assistant bubble is currently last, same non-duplicating approach Avalonia's own RightPanelToolCalls uses.</summary>
-    private DisplayMessage? LastAssistantMessage => _messages.LastOrDefault(m => !m.IsUser);
+    private DisplayMessage? LastAssistantMessage => _messages.LastOrDefault(m => !m.IsUser && !m.IsCommandNote);
 
     private int? _toolsSentTokens;
 
@@ -1023,6 +1047,10 @@
     private class DisplayMessage
     {
         public required bool IsUser { get; init; }
+
+        /// <summary>Set on the app's answer to a slash command (what was typed): a note that is never saved or sent to the model.</summary>
+        public string? CommandTyped { get; init; }
+        public bool IsCommandNote => CommandTyped is not null;
 
         /// <summary>The reply stopped at the output limit, so it may stop part way (the bubble says so and offers Continue).</summary>
         public bool IsCutOff { get; set; }
@@ -2162,6 +2190,7 @@
     {
         await InvokeAsync(async () =>
         {
+            if (await TryRunCommandAsync()) return; // answered now, even while a reply runs or a model loads
             if (_isBusy)
             {
                 // A reply is being worked on: hold the message for the assistant instead of stopping anything.
@@ -2321,9 +2350,45 @@
         try { await JS.InvokeVoidAsync("lemon.copyImage", url); } catch (JSException) { /* clipboard blocked (needs https or localhost) */ }
     }
 
+    // --- Slash commands (see Services/SlashCommands.cs) -----------------------------------------------------------
+
+    /// <summary>Answers a typed slash command with a note in the chat. False when the text is an ordinary message.</summary>
+    private async Task<bool> TryRunCommandAsync()
+    {
+        var typed = _inputText.Trim();
+        if (SlashCommands.Parse(typed) is not { } command) return false;
+        _inputText = "";
+        StateHasChanged();
+        var answer = await Commands.RunAsync(command.Name, command.Argument, this);
+        if (answer is not null) _messages.Add(new DisplayMessage { IsUser = false, CommandTyped = typed, Text = answer });
+        StateHasChanged();
+        return true;
+    }
+
+    private async Task PickCommandAsync(SlashCommand command)
+    {
+        _inputText = "/" + command.Name + (command.TakesArgument ? " " : "");
+        try { await _inputBox.FocusAsync(); } catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+    }
+
+    string ISlashCommandHost.CurrentModel => _selectedModel;
+    bool ISlashCommandHost.IsBusy => _isBusy;
+    void ISlashCommandHost.NewChat() => NewChat();
+
+    async Task<string> ISlashCommandHost.SwitchModelAsync(string model)
+    {
+        if (_isLoadingModel) return "A model is loading already; try again when it has finished.";
+        _selectedModel = model;
+        await OnModelChanged(); // the same path as the picker, including the question when a scheduled job is running
+        if (_modelSwitchQuestion is not null) return "A scheduled job is running, so the app asks first: answer the question above.";
+        return _modelLoadError ?? $"Switched to {model}.";
+    }
+
     private async Task SendAsync()
     {
         if (string.IsNullOrWhiteSpace(_inputText) || _isBusy) return;
+        if (await TryRunCommandAsync()) return; // for the app, not the model
+        _inputText = SlashCommands.Unescape(_inputText); // "//..." sends a message that really starts with a slash
 
         // The queue is begun here so it belongs to everything the turn awaits, tool calls included.
         if (_steering is not null) _steering.Changed -= OnSteeringChanged;
@@ -2351,7 +2416,7 @@
         var userText = _inputText.Trim();
         if (string.IsNullOrWhiteSpace(userText) || _isBusy) return;
 
-        var isFirstMessage = _messages.Count == 0;
+        var isFirstMessage = !_messages.Any(m => !m.IsCommandNote); // command notes are not part of the chat
 
         _inputText = "";
         _isBusy = true;

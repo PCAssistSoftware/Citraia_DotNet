@@ -49,6 +49,7 @@ builder.Services.AddSingleton<ChatSessionRepository>();
 builder.Services.AddSingleton<EmbeddingClientFactory>();
 builder.Services.AddSingleton<MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
+builder.Services.AddSingleton<SlashCommands>();
 builder.Services.AddSingleton<ConversationCompactionService>();
 
 // Web search/reader/file system tools. SearXngClient/WebReaderClient/PathSandbox/
@@ -71,6 +72,7 @@ builder.Services.AddSingleton<FirecrawlService>();
 builder.Services.AddSingleton<IAssistantModule, WebSearchModule>();
 builder.Services.AddSingleton<IAssistantModule, WebReaderModule>();
 builder.Services.AddSingleton<IAssistantModule, FileSystemModule>();
+builder.Services.AddSingleton<IAssistantModule, LemonRindBlazor.Modules.Memory.MemoryModule>();
 
 // RAG (Knowledge Bases) + one-off file analysis.
 // KnowledgeModule contributes no tools of its own; it gates the Knowledge
@@ -203,6 +205,11 @@ app.MapGet("/export/{sessionId}", (string sessionId, ChatSessionRepository repos
     var fileName = (string.IsNullOrEmpty(safeFileName) ? "chat" : safeFileName) + ".md";
     return Results.File(System.Text.Encoding.UTF8.GetBytes(markdown), "text/markdown", fileName);
 });
+
+// Settings > Memories > Export memories: every remembered fact as a memory pack (see Memories/MemoryPack.cs).
+app.MapGet("/export-memories", (MemoryService memoryService) =>
+    Results.File(System.Text.Encoding.UTF8.GetBytes(memoryService.ExportPack()), "application/json",
+        $"lemon-rind-memories-{DateTime.Now:yyyy-MM-dd}.json"));
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

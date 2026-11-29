@@ -4,6 +4,7 @@
         xmlns:conv="using:LemonRindAvalonia.Converters"
         xmlns:ctl="using:LemonRindAvalonia.Controls"
         xmlns:know="using:LemonRindAvalonia.Knowledge"
+        xmlns:svc="using:LemonRindAvalonia.Services"
         xmlns:avdc="using:Avalonia.Data.Converters"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
@@ -557,7 +558,28 @@
                                 <!-- A Grid (avatar column + a star column), not a horizontal StackPanel: a StackPanel offers its children
                                      unlimited width, so a bubble kept its full MaxWidth even in a narrow window and ran under the right-hand
                                      panel; in the star column the bubble wraps to the space actually available. -->
-                                <Grid ColumnDefinitions="Auto,*">
+                                <!-- The app's answer to a slash command: shown here only, never saved or sent to the model. -->
+                                <Border IsVisible="{Binding IsCommandNote}"
+                                        Background="{DynamicResource AccentSoft}" BorderBrush="{DynamicResource Accent}"
+                                        BorderThickness="3,0,0,0" CornerRadius="6" Padding="12,8" Margin="4,6">
+                                    <StackPanel Spacing="4">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <ctl:Icon Kind="terminal" Width="14" Height="14" VerticalAlignment="Center" />
+                                            <TextBlock Text="{Binding CommandTyped}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                                            <TextBlock Text="answered by the app, not sent to the assistant" FontSize="11"
+                                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center" />
+                                        </StackPanel>
+                                        <ContentControl Classes="bubble-md">
+                                            <ContentControl.Content>
+                                                <MultiBinding Converter="{x:Static conv:MarkdownToControlConverter.Instance}">
+                                                    <Binding Path="Text" />
+                                                    <Binding Path="IsStreaming" />
+                                                </MultiBinding>
+                                            </ContentControl.Content>
+                                        </ContentControl>
+                                    </StackPanel>
+                                </Border>
+                                <Grid ColumnDefinitions="Auto,*" IsVisible="{Binding !IsCommandNote}">
                                 <Border Grid.Column="0" IsVisible="{Binding !IsUser}"
                                         Width="28" Height="28" CornerRadius="14"
                                         Background="{DynamicResource AccentSoft}"
@@ -800,6 +822,27 @@
                     <TextBlock Grid.Column="0" Text="{Binding QueuedStripText}" FontSize="12" Foreground="{DynamicResource TextMuted}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                     <Button Grid.Column="1" Command="{Binding CancelQueuedCommand}" Padding="5" Margin="8,0,0,0" ToolTip.Tip="Do not send this"><ctl:Icon Kind="x" Width="12" Height="12" /></Button>
                 </Grid>
+            </Border>
+            <!-- While a slash command is being typed: the commands that match, to click on (see Services/SlashCommands). -->
+            <Border IsVisible="{Binding HasCommandSuggestions}"
+                    BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" CornerRadius="8"
+                    Padding="2" Margin="0,8,0,0" MaxHeight="230">
+                <ScrollViewer>
+                    <ItemsControl ItemsSource="{Binding CommandSuggestions}">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate x:DataType="svc:SlashCommand">
+                                <Button Background="Transparent" BorderThickness="0" Padding="8,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                        Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).PickCommandCommand}"
+                                        CommandParameter="{Binding}">
+                                    <StackPanel Orientation="Horizontal" Spacing="10">
+                                        <TextBlock Text="{Binding Usage}" FontWeight="SemiBold" />
+                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMuted}" />
+                                    </StackPanel>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
             </Border>
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,8,0,0">
                 <Button Grid.Column="0"

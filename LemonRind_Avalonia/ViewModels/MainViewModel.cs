@@ -25,7 +25,7 @@ namespace LemonRindAvalonia.ViewModels;
 /// thinking panel, sessions sidebar, long-term memory and short-term
 /// compaction.
 /// </summary>
-public partial class MainViewModel : ObservableObject
+public partial class MainViewModel : ObservableObject, ISlashCommandHost
 {
     private readonly IChatClient _chatClient;
     private readonly LemonadeManagementClient _managementClient;
@@ -443,8 +443,10 @@ public partial class MainViewModel : ObservableObject
         AppSettings settings,
         ImageAttachmentService imageAttachmentService,
         ImageGenerationService imageGenerationService,
-        AppSettingsStore settingsStore)
+        AppSettingsStore settingsStore,
+        SlashCommands slashCommands)
     {
+        _slashCommands = slashCommands;
         _settingsStore = settingsStore;
         _chatClient = chatClient;
         _managementClient = managementClient;
@@ -1496,9 +1498,61 @@ public partial class MainViewModel : ObservableObject
         InputText = typed.Length == 0 ? waitingText : waitingText + "\n\n" + typed;
     }
 
+    // --- Slash commands (see Services/SlashCommands.cs) -----------------------------------------------------------
+
+    private readonly SlashCommands _slashCommands;
+
+    /// <summary>While a slash command is being typed: the commands that match, shown above the box to click on.</summary>
+    public List<SlashCommand> CommandSuggestions => SlashCommands.Suggestions(InputText);
+    public bool HasCommandSuggestions => CommandSuggestions.Count > 0;
+
+    /// <summary>Whether the box holds a slash command (Enter then runs it, even while a reply is being worked on).</summary>
+    public bool InputIsCommand => SlashCommands.Parse(InputText ?? "") is not null;
+
+    /// <summary>Answers a typed slash command with a note in the chat: shown here only, never saved or sent to the model.</summary>
+    public async Task RunCommandAsync()
+    {
+        var typed = (InputText ?? "").Trim();
+        if (SlashCommands.Parse(typed) is not { } command) return;
+        InputText = "";
+        var answer = await _slashCommands.RunAsync(command.Name, command.Argument, this);
+        if (answer is not null) Messages.Add(new ChatMessageViewModel(isUser: false, initialText: answer) { CommandTyped = typed });
+    }
+
+    [RelayCommand]
+    private void PickCommand(SlashCommand? command)
+    {
+        if (command is null) return;
+        InputText = "/" + command.Name + (command.TakesArgument ? " " : "");
+        CommandPicked?.Invoke(); // the window puts the cursor back in the box
+    }
+
+    /// <summary>A suggestion was clicked: the window focuses the message box again, with the cursor at the end.</summary>
+    public event Action? CommandPicked;
+
+    string ISlashCommandHost.CurrentModel => SelectedModel;
+    bool ISlashCommandHost.IsBusy => IsBusy;
+    void ISlashCommandHost.NewChat() => NewChat();
+
+    async Task<string> ISlashCommandHost.SwitchModelAsync(string model)
+    {
+        if (IsModelLoading) return "A model is loading already; try again when it has finished.";
+        SelectedModel = model; // the same path as the picker, including the question when a scheduled job is running
+        if (!string.Equals(SelectedModel, model, StringComparison.Ordinal))
+            return "A scheduled job is running, so the app asks first: answer the question it shows.";
+        for (var i = 0; i < 1200 && IsModelLoading; i++) await Task.Delay(500);
+        return $"Switched to {model}.";
+    }
+
     [RelayCommand(CanExecute = nameof(CanSend))]
     private async Task SendAsync()
     {
+        if (InputIsCommand)
+        {
+            await RunCommandAsync(); // for the app, not the model
+            return;
+        }
+        InputText = SlashCommands.Unescape(InputText); // "//..." sends a message that really starts with a slash
         // The queue is begun here so it belongs to everything the turn awaits, tool calls included.
         _steering = TurnSteering.Begin();
         _steering.Changed += OnSteeringChanged;
@@ -1550,7 +1604,7 @@ public partial class MainViewModel : ObservableObject
             textForModel = $"[Attached image: {pendingImagePath}]{Environment.NewLine}{Environment.NewLine}{userText}";
         }
 
-        var isFirstMessage = Messages.Count == 0;
+        var isFirstMessage = !Messages.Any(m => !m.IsCommandNote); // command notes are not part of the chat
 
         var userBubble = new ChatMessageViewModel(isUser: true, initialText: userText) { AttachedFileName = pendingFileName, AttachedImagePath = pendingImagePath };
         Messages.Add(userBubble);
@@ -2489,6 +2543,8 @@ public partial class MainViewModel : ObservableObject
     {
         SendCommand.NotifyCanExecuteChanged();
         if (!string.IsNullOrEmpty(value)) _avatar?.Typing(); // null only while the constructor is still running
+        OnPropertyChanged(nameof(CommandSuggestions));
+        OnPropertyChanged(nameof(HasCommandSuggestions));
     }
 
     partial void OnAttachedImagePathChanged(string? value) => SendCommand.NotifyCanExecuteChanged();
