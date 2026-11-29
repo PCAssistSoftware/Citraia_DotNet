@@ -47,6 +47,8 @@ public partial class KnowledgeBaseCardViewModel : ObservableObject
         _onDeleted = onDeleted;
         RefreshSources();
         RefreshCompatibility();
+        // Folder checks and summaries run in the background (summaries can take minutes): redraw when one starts or ends.
+        _ingestionService.Changed += () => Avalonia.Threading.Dispatcher.UIThread.Post(RefreshSources);
     }
 
     /// <summary>Reads the knowledge base again (the model is recorded the first time something is embedded) and works out whether it can be used with the embedding model in use now.</summary>
@@ -81,7 +83,68 @@ public partial class KnowledgeBaseCardViewModel : ObservableObject
     public void RefreshSources()
     {
         Sources.Clear();
-        foreach (var source in _repository.ListSources(Id)) Sources.Add(source);
+        foreach (var source in _repository.ListSources(Id))
+        {
+            var checking = _ingestionService.IsChecking(source.Id);
+            var summarising = _ingestionService.IsSummarising(source.Id);
+            if (source.Status == "Ready" && !source.IsPicture && !checking && !summarising)
+            {
+                var documents = _repository.ListDocuments(source.Id);
+                var written = documents.Count(d => d.Summary is not null);
+                var pending = _ingestionService.PendingSummaries(source.Id).Count > 0;
+                source.CanCheckFolder = source.SourceType == "Folder";
+                source.CanSummarise = pending;
+                source.SummariesButtonText = written == 0 ? "" : documents.Count == 1 ? "View summary" : $"View summaries ({written})";
+                source.SummaryStatus = pending && source.SummaryNote.Length > 0 ? source.SummaryNote : "";
+            }
+            else
+            {
+                source.SummaryStatus = checking ? "Checking the folder for changes..." : summarising ? "Writing summaries..." : "";
+            }
+            Sources.Add(source);
+        }
+    }
+
+    /// <summary>Reads new and changed files in the folder again, and drops deleted ones.</summary>
+    [RelayCommand]
+    private async Task CheckFolderAsync(KnowledgeSource? source)
+    {
+        if (source is null) return;
+        IsBusy = true;
+        StatusText = $"Checking {source.DisplayName} for changes...";
+        try
+        {
+            var changes = await _ingestionService.CheckFolderAsync(Id, source.Id);
+            StatusText = $"{source.DisplayName}: {changes.Summary}";
+        }
+        catch (Exception ex)
+        {
+            StatusText = $"Couldn't check the folder: {ex.Message}";
+        }
+        finally { IsBusy = false; }
+        RefreshSources();
+    }
+
+    /// <summary>Writes the missing summaries with the chat model that is loaded now.</summary>
+    [RelayCommand]
+    private async Task SummariseAsync(KnowledgeSource? source)
+    {
+        if (source is null) return;
+        var written = await _ingestionService.SummariseSourceAsync(Id, source.Id);
+        StatusText = written > 0 ? $"Wrote {written} summar{(written == 1 ? "y" : "ies")}." : "";
+        RefreshSources();
+    }
+
+    /// <summary>Shows the summaries a chat model wrote of a source's documents.</summary>
+    [RelayCommand]
+    private async Task ViewSummariesAsync(KnowledgeSource? source)
+    {
+        if (source is null) return;
+        var text = string.Join("\n\n", _repository.ListDocuments(source.Id)
+            .Where(d => d.Summary is not null)
+            .Select(d => d.Label.Length > 0 ? $"{d.Label}\n{d.Summary}" : d.Summary));
+        await Views.SystemPromptDialog.ShowAsync(text, title: source.DisplayName,
+            description: "Summaries written by a chat model. Each is searched along with the document's own text.");
     }
 
     /// <summary>Called from SettingsWindow's code-behind after its own Avalonia file picker returns a path - file pickers are a View-side concern, same reasoning as MainViewModel.AttachFile.</summary>

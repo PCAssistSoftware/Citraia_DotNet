@@ -167,6 +167,13 @@ public class UiSettings
     public string AvatarPosition { get; set; } = "left";   // top of the chat list (left) or of the stats panel (right)
 }
 
+/// <summary>Knowledge bases (Settings > Knowledge Bases).</summary>
+public class KnowledgeSettings
+{
+    /// <summary>After a document is added, a chat model that is already loaded writes a short summary of it in the background.</summary>
+    public bool Summarise { get; set; } = true;
+}
+
 public class ModuleSettings
 {
     public Dictionary<string, bool> Enabled { get; set; } = new(StringComparer.OrdinalIgnoreCase);
@@ -198,6 +205,7 @@ public class AppSettings
     public BackupSettings Backup { get; set; } = new();
     public UiSettings Ui { get; set; } = new();
     public SchedulerSettings Scheduler { get; set; } = new();
+    public KnowledgeSettings Knowledge { get; set; } = new();
 
     /// <summary>
     /// Copies every field's value from this into target's SAME nested
@@ -268,5 +276,6 @@ public class AppSettings
         target.Ui.AvatarEnabled = Ui.AvatarEnabled;
         target.Ui.AvatarCat = Ui.AvatarCat;
         target.Ui.AvatarPosition = Ui.AvatarPosition;
+        target.Knowledge.Summarise = Knowledge.Summarise;
     }
 }

@@ -298,6 +298,8 @@
                 <section class="settings-section">
                     <h3>Knowledge Bases</h3>
                     @if (IsModuleDisabled("Knowledge")) { <div class="module-disabled-banner">This module is currently disabled - see Modules to enable it. This section still works either way.</div> }
+                    <label class="check-label"><input type="checkbox" @bind="_edited.Knowledge.Summarise" /> Write a short summary of each document when it is added</label>
+                    <p class="settings-help">Written in the background by a chat model that is already loaded (one is never loaded for this), and searched along with the documents, which helps broad questions. Saved with Save.</p>
                     <KnowledgeSection />
                 </section>
             }

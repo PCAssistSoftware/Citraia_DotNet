@@ -245,6 +245,22 @@ public class AppDatabase
         AddColumnIfMissing(connection, "KnowledgeSources", "PictureText", "TEXT NULL");
         AddColumnIfMissing(connection, "KnowledgeSources", "PictureImage", "BLOB NULL");
 
+        // Checking a folder for changes, and summaries. A chunk records which file of a folder it came from (Label, '' for
+        // any other source); a summary chunk has ChunkIndex -1. KnowledgeDocuments holds one row per document of a source:
+        // a hash of the file (to notice changes) and the summary a chat model wrote of it. SummaryNote says why summaries
+        // are missing (no chat model loaded, say).
+        AddColumnIfMissing(connection, "KnowledgeChunks", "Label", "TEXT NOT NULL DEFAULT ''");
+        AddColumnIfMissing(connection, "KnowledgeSources", "SummaryNote", "TEXT NULL");
+        Exec(connection, """
+            CREATE TABLE IF NOT EXISTS KnowledgeDocuments (
+                SourceId TEXT NOT NULL,
+                Label TEXT NOT NULL,
+                Fingerprint TEXT NOT NULL DEFAULT '',
+                Summary TEXT NULL,
+                PRIMARY KEY (SourceId, Label)
+            );
+            """);
+
         _logger.LogInformation("App database ready at {ConnectionString}", _connectionString);
     }
 

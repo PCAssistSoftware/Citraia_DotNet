@@ -43,6 +43,30 @@ public class KnowledgeSource
 
     /// <summary>Whether "Read again" is offered: a picture that is not being read right now.</summary>
     public bool CanReadAgain => IsPicture && Status != "Ingesting";
+
+    /// <summary>Why some summaries are missing (no chat model loaded, say); empty when none are.</summary>
+    public string SummaryNote { get; set; } = "";
+
+    // Screen state for a source row, filled in by the desktop edition's knowledge card (the browser edition works these
+    // out as it draws the row).
+    public bool CanCheckFolder { get; set; }
+    public bool CanSummarise { get; set; }
+    public string SummariesButtonText { get; set; } = "";
+    public bool HasSummaries => SummariesButtonText.Length > 0;
+    public string SummaryStatus { get; set; } = "";
+    public bool HasSummaryStatus => SummaryStatus.Length > 0;
+}
+
+/// <summary>One document of a source: a file of a folder (Label is its path inside it), or the source itself (Label "").</summary>
+public class KnowledgeDocument
+{
+    public string Label { get; set; } = "";
+
+    /// <summary>A SHA-256 hash of the file, to notice changes when a folder is checked again ("" = not known).</summary>
+    public string Fingerprint { get; set; } = "";
+
+    /// <summary>The summary a chat model wrote of it, or null.</summary>
+    public string? Summary { get; set; }
 }
 
 /// <summary>
@@ -77,6 +101,13 @@ public class KnowledgeRepository(AppDatabase database)
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
 
+        using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = "DELETE FROM KnowledgeDocuments WHERE SourceId IN (SELECT Id FROM KnowledgeSources WHERE KnowledgeBaseId = @id);";
+            command.Parameters.AddWithValue("@id", id);
+            command.ExecuteNonQuery();
+        }
         foreach (var tableName in new[] { "KnowledgeChunks", "KnowledgeSources" })
         {
             using var command = connection.CreateCommand();
@@ -288,7 +319,7 @@ public class KnowledgeRepository(AppDatabase database)
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Id, KnowledgeBaseId, SourceType, Reference, DisplayName, Status, ErrorMessage, ChunkCount, AddedAt, PictureText
+            SELECT Id, KnowledgeBaseId, SourceType, Reference, DisplayName, Status, ErrorMessage, ChunkCount, AddedAt, PictureText, SummaryNote
             FROM KnowledgeSources WHERE KnowledgeBaseId = @kbId ORDER BY AddedAt ASC;
             """;
         command.Parameters.AddWithValue("@kbId", knowledgeBaseId);
@@ -307,9 +338,167 @@ public class KnowledgeRepository(AppDatabase database)
                 ChunkCount = reader.GetInt32(7),
                 AddedAt = DateTimeHelpers.ParseUtc(reader.GetString(8)),
                 PictureText = reader.IsDBNull(9) ? "" : reader.GetString(9),
+                SummaryNote = reader.IsDBNull(10) ? "" : reader.GetString(10),
             });
         }
         return results;
+    }
+
+    /// <summary>One source by id, or null.</summary>
+    public KnowledgeSource? GetSource(string sourceId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT KnowledgeBaseId FROM KnowledgeSources WHERE Id = @id;";
+        command.Parameters.AddWithValue("@id", sourceId);
+        return command.ExecuteScalar() is string kbId ? ListSources(kbId).FirstOrDefault(s => s.Id == sourceId) : null;
+    }
+
+    // --- Documents: what checking a folder compares, and their summaries --------------------------------------------
+
+    /// <summary>Notes a document of a source and the hash of its file. A changed hash drops its old summary.</summary>
+    public void RecordDocument(string sourceId, string label, string fingerprint)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = """
+            INSERT INTO KnowledgeDocuments (SourceId, Label, Fingerprint) VALUES (@sourceId, @label, @fingerprint)
+            ON CONFLICT(SourceId, Label) DO UPDATE SET Fingerprint = excluded.Fingerprint,
+                Summary = CASE WHEN KnowledgeDocuments.Fingerprint = excluded.Fingerprint THEN KnowledgeDocuments.Summary END;
+            """;
+        command.Parameters.AddWithValue("@sourceId", sourceId);
+        command.Parameters.AddWithValue("@label", label);
+        command.Parameters.AddWithValue("@fingerprint", fingerprint);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Every document of a source. Sources from before documents were recorded are worked out from their chunks.</summary>
+    public List<KnowledgeDocument> ListDocuments(string sourceId)
+    {
+        var known = new SortedDictionary<string, KnowledgeDocument>(StringComparer.Ordinal);
+        using var connection = database.OpenConnection();
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT Label, Fingerprint, Summary FROM KnowledgeDocuments WHERE SourceId = @id;";
+            command.Parameters.AddWithValue("@id", sourceId);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                known[reader.GetString(0)] = new KnowledgeDocument
+                {
+                    Label = reader.GetString(0),
+                    Fingerprint = reader.GetString(1),
+                    Summary = reader.IsDBNull(2) ? null : reader.GetString(2),
+                };
+            }
+        }
+        using (var command = connection.CreateCommand())
+        {
+            command.CommandText = "SELECT DISTINCT Label FROM KnowledgeChunks WHERE SourceId = @id AND ChunkIndex >= 0;";
+            command.Parameters.AddWithValue("@id", sourceId);
+            using var reader = command.ExecuteReader();
+            while (reader.Read())
+            {
+                var label = reader.GetString(0);
+                if (!known.ContainsKey(label)) known[label] = new KnowledgeDocument { Label = label };
+            }
+        }
+        return [.. known.Values];
+    }
+
+    /// <summary>A document's text put back together from its chunks, at most maxWords words, and whether it was cut short.</summary>
+    public (string Text, bool Cut) DocumentText(string sourceId, string label, int maxWords)
+    {
+        var words = new List<string>();
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT Content FROM KnowledgeChunks WHERE SourceId = @id AND Label = @label AND ChunkIndex >= 0 ORDER BY ChunkIndex;";
+        command.Parameters.AddWithValue("@id", sourceId);
+        command.Parameters.AddWithValue("@label", label);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            words.AddRange(reader.GetString(0).Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+            if (words.Count > maxWords) return (string.Join(' ', words.Take(maxWords)), true);
+        }
+        return (string.Join(' ', words), false);
+    }
+
+    /// <summary>Keeps a document's summary, and stores searchable (the summary with its document's name) as its chunk (ChunkIndex -1).</summary>
+    public void SetSummary(string knowledgeBaseId, string sourceId, string label, string summary, string searchable, float[] embedding)
+    {
+        using (var connection = database.OpenConnection())
+        {
+            using var transaction = connection.BeginTransaction();
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = "DELETE FROM KnowledgeChunks WHERE SourceId = @id AND Label = @label AND ChunkIndex = -1;";
+                command.Parameters.AddWithValue("@id", sourceId);
+                command.Parameters.AddWithValue("@label", label);
+                command.ExecuteNonQuery();
+            }
+            using (var command = connection.CreateCommand())
+            {
+                command.Transaction = transaction;
+                command.CommandText = """
+                    INSERT INTO KnowledgeDocuments (SourceId, Label, Summary) VALUES (@id, @label, @summary)
+                    ON CONFLICT(SourceId, Label) DO UPDATE SET Summary = excluded.Summary;
+                    """;
+                command.Parameters.AddWithValue("@id", sourceId);
+                command.Parameters.AddWithValue("@label", label);
+                command.Parameters.AddWithValue("@summary", summary);
+                command.ExecuteNonQuery();
+            }
+            transaction.Commit();
+        }
+        SaveChunk(knowledgeBaseId, sourceId, -1, searchable, embedding, label);
+    }
+
+    public void SetSummaryNote(string sourceId, string? note)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE KnowledgeSources SET SummaryNote = @note WHERE Id = @id;";
+        command.Parameters.AddWithValue("@note", (object?)note ?? DBNull.Value);
+        command.Parameters.AddWithValue("@id", sourceId);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Forgets one document of a source: its chunks, its summary and its record.</summary>
+    public void RemoveDocument(string sourceId, string label)
+    {
+        using var connection = database.OpenConnection();
+        using var transaction = connection.BeginTransaction();
+        foreach (var table in new[] { "KnowledgeChunks", "KnowledgeDocuments" })
+        {
+            using var command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = $"DELETE FROM {table} WHERE SourceId = @id AND Label = @label;";
+            command.Parameters.AddWithValue("@id", sourceId);
+            command.Parameters.AddWithValue("@label", label);
+            command.ExecuteNonQuery();
+        }
+        transaction.Commit();
+    }
+
+    public int NextChunkIndex(string sourceId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(MAX(ChunkIndex), -1) + 1 FROM KnowledgeChunks WHERE SourceId = @id;";
+        command.Parameters.AddWithValue("@id", sourceId);
+        return Convert.ToInt32(command.ExecuteScalar());
+    }
+
+    /// <summary>How many chunks of its documents a source has (summaries not counted).</summary>
+    public int CountChunks(string sourceId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COUNT(*) FROM KnowledgeChunks WHERE SourceId = @id AND ChunkIndex >= 0;";
+        command.Parameters.AddWithValue("@id", sourceId);
+        return Convert.ToInt32(command.ExecuteScalar());
     }
 
     /// <summary>Deletes a source and its chunks - wrapped in a transaction so a failure can't leave chunks orphaned from a half-deleted source.</summary>
@@ -318,10 +507,11 @@ public class KnowledgeRepository(AppDatabase database)
         using var connection = database.OpenConnection();
         using var transaction = connection.BeginTransaction();
 
-        using (var command = connection.CreateCommand())
+        foreach (var table in new[] { "KnowledgeChunks", "KnowledgeDocuments" })
         {
+            using var command = connection.CreateCommand();
             command.Transaction = transaction;
-            command.CommandText = "DELETE FROM KnowledgeChunks WHERE SourceId = @id;";
+            command.CommandText = $"DELETE FROM {table} WHERE SourceId = @id;";
             command.Parameters.AddWithValue("@id", sourceId);
             command.ExecuteNonQuery();
         }
@@ -336,14 +526,16 @@ public class KnowledgeRepository(AppDatabase database)
         transaction.Commit();
     }
 
-    public void SaveChunk(string knowledgeBaseId, string sourceId, int chunkIndex, string content, float[] embedding)
+    /// <summary>Stores one chunk. label says which file of a folder it came from ("" for any other source).</summary>
+    public void SaveChunk(string knowledgeBaseId, string sourceId, int chunkIndex, string content, float[] embedding, string label = "")
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            INSERT INTO KnowledgeChunks (Id, KnowledgeBaseId, SourceId, ChunkIndex, Content, Embedding, CreatedAt)
-            VALUES (@id, @kbId, @sourceId, @chunkIndex, @content, @embedding, @createdAt);
+            INSERT INTO KnowledgeChunks (Id, KnowledgeBaseId, SourceId, ChunkIndex, Content, Embedding, CreatedAt, Label)
+            VALUES (@id, @kbId, @sourceId, @chunkIndex, @content, @embedding, @createdAt, @label);
             """;
+        command.Parameters.AddWithValue("@label", label);
         command.Parameters.AddWithValue("@id", Guid.NewGuid().ToString());
         command.Parameters.AddWithValue("@kbId", knowledgeBaseId);
         command.Parameters.AddWithValue("@sourceId", sourceId);

@@ -293,6 +293,9 @@
                          Save/restart needed for anything in this section. -->
                     <StackPanel Spacing="4" IsVisible="{Binding SelectedSection, Converter={x:Static conv:SectionVisibilityConverter.Instance}, ConverterParameter='Knowledge Bases'}">
                         <TextBlock Text="Knowledge Bases" FontWeight="Bold" FontSize="15" Margin="0,0,0,4" />
+                        <CheckBox IsChecked="{Binding KnowledgeSummarise}" Content="Write a short summary of each document when it is added" />
+                        <TextBlock Text="Written in the background by a chat model that is already loaded (one is never loaded for this), and searched along with the documents, which helps broad questions. Saved with Save."
+                                   Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
                         <Border IsVisible="{Binding KnowledgeModuleToggle.IsEnabled, Converter={x:Static avdc:BoolConverters.Not}}" Background="{DynamicResource ChipWarnBg}" BorderBrush="{DynamicResource Warning}" BorderThickness="1" CornerRadius="4" Padding="8" Margin="0,0,0,4">
                             <TextBlock Text="This module is currently disabled - see Modules to enable it. This section still works either way." TextWrapping="Wrap" FontSize="12" />
                         </Border>
@@ -329,7 +332,23 @@
                                             <ItemsControl ItemsSource="{Binding Sources}">
                                                 <ItemsControl.ItemTemplate>
                                                     <DataTemplate x:DataType="know:KnowledgeSource">
-                                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto" Margin="0,2">
+                                                        <Grid ColumnDefinitions="*,Auto,Auto,Auto,Auto" RowDefinitions="Auto,Auto,Auto" Margin="0,2">
+                                                            <!-- Checking a folder again, and the summaries a chat model wrote (see KnowledgeIngestionService). -->
+                                                            <StackPanel Grid.Row="2" Grid.ColumnSpan="5" Orientation="Horizontal" Spacing="4" Margin="0,2,0,0">
+                                                                <Button Content="Check for changes" IsVisible="{Binding CanCheckFolder}" Padding="6,0" FontSize="11"
+                                                                        ToolTip.Tip="Read new and changed files in the folder again, and drop deleted ones"
+                                                                        Command="{Binding $parent[ItemsControl].((vm:KnowledgeBaseCardViewModel)DataContext).CheckFolderCommand}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <Button Content="{Binding SummariesButtonText}" IsVisible="{Binding HasSummaries}" Padding="6,0" FontSize="11"
+                                                                        Command="{Binding $parent[ItemsControl].((vm:KnowledgeBaseCardViewModel)DataContext).ViewSummariesCommand}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <Button Content="Summarise" IsVisible="{Binding CanSummarise}" Padding="6,0" FontSize="11"
+                                                                        ToolTip.Tip="Write the missing summaries with the chat model that is loaded now"
+                                                                        Command="{Binding $parent[ItemsControl].((vm:KnowledgeBaseCardViewModel)DataContext).SummariseCommand}"
+                                                                        CommandParameter="{Binding}" />
+                                                                <TextBlock Text="{Binding SummaryStatus}" IsVisible="{Binding HasSummaryStatus}" FontSize="11"
+                                                                           Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                            </StackPanel>
                                                             <!-- A ready source with something left out (pictures the loaded model could not read). -->
                                                             <TextBlock Grid.Row="1" Grid.ColumnSpan="5" Text="{Binding ErrorMessage}" IsVisible="{Binding HasNote}" Foreground="#B45309" FontSize="11" TextWrapping="Wrap" />
                                                             <TextBlock Grid.Column="0" Text="{Binding DisplayName}" ToolTip.Tip="{Binding ErrorMessage}" />

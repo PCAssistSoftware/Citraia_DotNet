@@ -140,6 +140,7 @@ public partial class SettingsViewModel : ObservableObject
     public string[] AvatarCatOptions { get; } = ["Genie", "Jess", "Sid"];
     public string[] AvatarPositionOptions { get; } = ["Top of the chat list (left)", "Top of the stats panel (right)"];
     [ObservableProperty] private bool _avatarEnabled = true;
+    [ObservableProperty] private bool _knowledgeSummarise = true; // Settings > Knowledge Bases: summaries of documents
     [ObservableProperty] private string _avatarCat = "Genie";
     [ObservableProperty] private string _avatarPosition = "Top of the chat list (left)";
 
@@ -362,6 +363,7 @@ public partial class SettingsViewModel : ObservableObject
 
         ThinkingPanelOpenByDefault = _settings.Ui.ThinkingPanelOpenByDefault;
         AvatarEnabled = _settings.Ui.AvatarEnabled;
+        KnowledgeSummarise = _settings.Knowledge.Summarise;
         AvatarCat = AvatarCatOptions.FirstOrDefault(c => string.Equals(c, _settings.Ui.AvatarCat, StringComparison.OrdinalIgnoreCase)) ?? "Genie";
         AvatarPosition = AvatarPositionOptions[string.Equals(_settings.Ui.AvatarPosition, "right", StringComparison.OrdinalIgnoreCase) ? 1 : 0];
         Theme = string.IsNullOrWhiteSpace(_settings.Ui.Theme) ? "System" : _settings.Ui.Theme;
@@ -914,6 +916,7 @@ public partial class SettingsViewModel : ObservableObject
 
         _settings.Ui.ThinkingPanelOpenByDefault = ThinkingPanelOpenByDefault;
         _settings.Ui.AvatarEnabled = AvatarEnabled;
+        _settings.Knowledge.Summarise = KnowledgeSummarise;
         _settings.Ui.AvatarCat = (AvatarCat ?? "Genie").ToLowerInvariant();
         _settings.Ui.AvatarPosition = AvatarPosition == AvatarPositionOptions[1] ? "right" : "left";
         _settings.Ui.Theme = Theme;

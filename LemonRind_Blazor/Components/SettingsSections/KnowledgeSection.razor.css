@@ -266,3 +266,37 @@
     color: var(--chip-warn-fg);
     font-size: 0.78rem;
 }
+
+/* Checking a folder again ("Update from folder" holds a hidden folder picker) and document summaries. */
+label.source-action {
+    position: relative;
+    display: inline-block;
+    overflow: hidden;
+}
+
+label.source-action ::deep .update-folder-input {
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    cursor: pointer;
+}
+
+.source-summary-status {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+    margin: -0.15rem 0 0.35rem 0.25rem;
+}
+
+.source-summary-status.warn {
+    color: var(--chip-warn-fg);
+}
+
+.summary-list {
+    overflow-y: auto;
+    min-height: 0;
+}
+
+.summary-label {
+    font-weight: 600;
+    margin-top: 0.6rem;
+}

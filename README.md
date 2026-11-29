@@ -23,7 +23,7 @@ Keeping four editions in step is not practical, so from November 2026 only two a
 - **Blazor** is kept as the .NET edition, to keep up with Microsoft's AI libraries. It gets fixes when a Lemonade release changes something, and new features when they are worth bringing across, so it will not always match the Python edition.
 - **WPF** and **Avalonia** are **archived**: no longer developed, and not tested against new Lemonade releases. Their code stays here for reference and still builds, but a future Lemonade may change something they rely on.
 
-The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The exceptions, which the Avalonia edition also has, are the avatar, slash commands, memory packs and the Memory module's remember and recall tools.
+The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The exceptions, which the Avalonia edition also has, are the avatar, slash commands, memory packs, the Memory module's remember and recall tools, and knowledge base folder updates and document summaries.
 
 ## Requirements
 
@@ -118,7 +118,7 @@ Every capability beyond the core chat is a self-contained module, independently 
 - MCP servers - connects to external MCP servers over stdio and exposes their tools
 - Image generation - generates images from a text prompt via Lemonade's configured image model
 - Scheduler - runs a saved prompt through the full tool-enabled assistant on a cron schedule
-- Knowledge Bases - lets a chat attach ingested files/folders/websites/pasted text so relevant content is folded into replies
+- Knowledge Bases - lets a chat attach ingested files/folders/websites/pasted text so relevant content is folded into replies. In Blazor and Avalonia a folder can be brought up to date (Avalonia: Check for changes; Blazor: Update from folder, picking the folder again): only new and changed files are read again and deleted ones dropped. A chat model that is already loaded also writes a short summary of each document in the background (never loading one for it); summaries are searched with the documents, which helps broad questions, and can be read in Settings
 - Auto-backup - periodically zips the data folder (including all settings) to a separate folder as a safety net; off by default
 - Memory (Blazor and Avalonia) - the remember and recall tools: ask the assistant to "remember that..." and it saves the fact at once and says so, and it can look up what it remembers. Facts you simply mention are still picked up automatically after each reply. On by default
 
