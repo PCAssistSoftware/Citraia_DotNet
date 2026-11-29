@@ -367,7 +367,7 @@
                 </select>
             }
             <textarea @ref="_inputBox" @bind="_inputText" @bind:event="oninput" @bind:after="OnInputTyped" rows="1"
-                      placeholder="@(_isBusy ? "Type to queue a message for the assistant (Enter)" : "Type a message...")" class="input-box"></textarea>
+                      placeholder="@(_isBusy ? "Type to queue a message for the assistant (Enter)" : "Type a message, or / for commands...")" class="input-box"></textarea>
             @if (_isBusy)
             {
                 <button class="stop-button icon-only" title="Stop" aria-label="Stop" @onclick="StopGeneration"><Icon Name="stop" Size="16" /></button>

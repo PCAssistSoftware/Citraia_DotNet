@@ -38,7 +38,7 @@ public sealed class SlashCommands(LemonadeManagementClient managementClient, Mod
     [
         new("help", "/help", "List these commands"),
         new("status", "/status", "Lemonade, the chosen model and how busy the server is"),
-        new("models", "/models", "The models on the server, by kind"),
+        new("models", "/models", "The models on the server, by type"),
         new("model", "/model <name>", "Switch the chat model (part of the name is enough)"),
         new("tools", "/tools", "The switched-on modules and the tools they give the assistant"),
         new("memories", "/memories", "What the assistant remembers about you, numbered"),

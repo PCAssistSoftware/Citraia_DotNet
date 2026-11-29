@@ -1414,7 +1414,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     private string? _queuedStripText;
 
     /// <summary>The box's hint: while a reply runs, Enter queues the message.</summary>
-    public string InputPlaceholder => IsBusy ? "Type to queue a message for the assistant (Enter)" : "Type a message...";
+    public string InputPlaceholder => IsBusy ? "Type to queue a message for the assistant (Enter)" : "Type a message, or / for commands...";
 
     partial void OnIsBusyChanged(bool value) => OnPropertyChanged(nameof(InputPlaceholder));
 
