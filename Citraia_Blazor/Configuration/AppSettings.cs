@@ -168,7 +168,10 @@ public class UiSettings
 
     // The animated cat that shows what the assistant is doing (Settings > Interface).
     public bool AvatarEnabled { get; set; } = true;
-    public string AvatarCat { get; set; } = "genie";       // genie, jess or sid
+    // A lemon (citron, zest, peel, rind, lemotron, lemi) or a cat (genie, jess, sid). The name AvatarCat is kept
+    // from when there were only cats, so saved settings files keep loading.
+    public string AvatarCat { get; set; } = "citron";
+    public string AvatarStyle { get; set; } = "solid";     // solid (wireframe while asleep) or wire
     public string AvatarPosition { get; set; } = "left";   // top of the chat list (left) or of the stats panel (right)
 }
 
@@ -260,6 +263,7 @@ public class AppSettings
         target.Ui.ThinkingPanelOpenByDefault = Ui.ThinkingPanelOpenByDefault;
         target.Ui.AvatarEnabled = Ui.AvatarEnabled;
         target.Ui.AvatarCat = Ui.AvatarCat;
+        target.Ui.AvatarStyle = Ui.AvatarStyle;
         target.Ui.AvatarPosition = Ui.AvatarPosition;
         target.Knowledge.Summarise = Knowledge.Summarise;
 

@@ -157,7 +157,7 @@ public partial class MainWindow : Window
         }
         host.IsVisible = true;
         _avatarPageReady = false;
-        _avatarView.Source = AvatarBrain.PageUrl(viewModel.AvatarCat);
+        _avatarView.Source = AvatarBrain.PageUrl(viewModel.AvatarCat, viewModel.AvatarStyle);
     }
 
     private void OnAvatarPageLoaded(object? sender, WebViewNavigationCompletedEventArgs e)

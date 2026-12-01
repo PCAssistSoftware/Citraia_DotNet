@@ -60,7 +60,7 @@ The same app as a native desktop application on Windows, Linux and macOS, from o
 - A light/dark theme (follows the system, or choose in Settings -> Interface)
 - Resizable side panes (their widths are remembered), vector icons, relative times in the chat list
 - A log viewer with severity/text filtering, pause and copy
-- The same animated cat avatar as the Blazor edition, shown in a built-in web view. Choose Genie, Jess or Sid, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
+- The same animated avatar as the Blazor edition, shown in a built-in web view. Choose a lemon (Citron, the default, Agent Zest, Mr Peel, Inspector Rind, Lemotron or Lemi) or a cat (Genie, Jess or Sid), a solid or wireframe look, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
 
 ```
 dotnet run --project Citraia_Avalonia/CitraiaAvalonia.csproj
@@ -76,7 +76,7 @@ dotnet publish Citraia_Avalonia/CitraiaAvalonia.csproj -c Debug -r linux-x64 --s
 
 The same app as a Blazor Server web app: start it, then open it in any browser - handy for a Linux box or a headless server. It has the same theme, resizable panes, icons and log-viewer controls as the Avalonia edition (theme and pane widths are remembered per browser), and on a narrow window or phone the chat list and stats panel turn into slide-in drawers.
 
-It also has an animated holographic cat avatar that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded. Choose Genie, Jess or Sid, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
+It also has an animated holographic avatar that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded. Choose a lemon (Citron, the default, Agent Zest, Mr Peel, Inspector Rind, Lemotron or Lemi) or a cat (Genie, Jess or Sid), drawn solid (fading to a wireframe while it sleeps) or as a wireframe, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
 
 ```
 cd Citraia_Blazor

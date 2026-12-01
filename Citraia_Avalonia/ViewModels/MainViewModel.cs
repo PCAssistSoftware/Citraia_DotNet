@@ -519,7 +519,8 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     public event Action? AvatarSettingsChanged;
 
     public bool AvatarEnabled => _settings.Ui.AvatarEnabled;
-    public string AvatarCat => AvatarBrain.Cats.Contains(_settings.Ui.AvatarCat) ? _settings.Ui.AvatarCat : "genie";
+    public string AvatarCat => AvatarBrain.KnownFigure(_settings.Ui.AvatarCat);
+    public string AvatarStyle => _settings.Ui.AvatarStyle == "wire" ? "wire" : "solid";
     public bool AvatarOnRight => string.Equals(_settings.Ui.AvatarPosition, "right", StringComparison.OrdinalIgnoreCase);
 
 
@@ -541,6 +542,10 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
 
     private async Task RefreshAvatarModelReadyAsync()
     {
+        // The first check comes a few seconds after start, often before the model list has been read and a model
+        // chosen. Not knowing yet is not the same as "none loaded", so leave the avatar awake until there is a model
+        // to ask about.
+        if (string.IsNullOrEmpty(SelectedModel)) return;
         try
         {
             var health = await _managementClient.GetHealthAsync(CancellationToken.None);

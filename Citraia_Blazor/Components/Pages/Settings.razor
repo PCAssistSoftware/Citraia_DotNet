@@ -227,15 +227,25 @@
                         </label>
                         <label class="toggle-text" for="avatar-enabled">
                             <span class="module-name">Show the avatar</span>
-                            <span class="module-description">An animated cat avatar that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded or nothing has happened for a while</span>
+                            <span class="module-description">An animated avatar, a lemon or a cat, that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded or nothing has happened for a while</span>
                         </label>
                     </div>
                     <label>
-                        Cat
-                        <select id="avatar-cat" value="@_edited.Ui.AvatarCat" @onchange='e => _edited.Ui.AvatarCat = e.Value?.ToString() ?? "genie"'>
-                            <option value="genie">Genie</option>
-                            <option value="jess">Jess</option>
-                            <option value="sid">Sid</option>
+                        Avatar
+                        <select id="avatar-cat" value="@AvatarBrain.KnownFigure(_edited.Ui.AvatarCat)" @onchange='e => _edited.Ui.AvatarCat = AvatarBrain.KnownFigure(e.Value?.ToString())'>
+                            @foreach (var (name, title) in AvatarBrain.Figures)
+                            {
+                                <option value="@name">@title</option>
+                            }
+                        </select>
+                    </label>
+                    <label>
+                        Look
+                        <select id="avatar-style" value="@_edited.Ui.AvatarStyle" @onchange='e => _edited.Ui.AvatarStyle = e.Value?.ToString() == "wire" ? "wire" : "solid"'>
+                            @foreach (var (name, title) in AvatarBrain.Styles)
+                            {
+                                <option value="@name">@title</option>
+                            }
                         </select>
                     </label>
                     <label>

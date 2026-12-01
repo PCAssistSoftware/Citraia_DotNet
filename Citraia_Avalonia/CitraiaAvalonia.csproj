@@ -13,6 +13,7 @@
     <AvaloniaResource Include="Assets\**" />
     <!-- The assistant's cat: a self-contained web page shown in a NativeWebView, read from beside the app. -->
     <Content Include="Avatar\holo-cat.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="Avatar\holo-lemon.html" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

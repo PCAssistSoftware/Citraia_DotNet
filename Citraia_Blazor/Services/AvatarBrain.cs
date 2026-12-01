@@ -4,7 +4,7 @@ using System.Text;
 namespace CitraiaBlazor.Services;
 
 /// <summary>
-/// Decides what the assistant's cat (wwwroot/avatar/holo-cat.html, shown in an iframe) should be doing, and sends the
+/// Decides what the assistant's avatar (wwwroot/avatar/holo-lemon.html or holo-cat.html, shown in an iframe) should be doing, and sends the
 /// page a message whenever that changes:
 /// listening while you type; thinking from sending a message until the first words arrive, and while a tool runs;
 /// speaking while the reply arrives (the text is passed on so the mouth follows it); idle otherwise; asleep when no
@@ -32,8 +32,41 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
     public bool Busy { get; private set; }
     public bool ModelReady { get; private set; } = true;
 
-    /// <summary>The cat page's address for one of the cats (genie, jess or sid).</summary>
-    public static string PageUrl(string cat) => $"avatar/holo-cat.html?debug=0&label=0&zoom=1.1&cat={Uri.EscapeDataString(cat)}&cps={TextSpeed}";
+    /// <summary>
+    /// The avatars offered in Settings, lemons first (Citron is the default), then the cats. Lemons are drawn by
+    /// holo-lemon.html and cats by holo-cat.html; both pages take the same messages. (The cat page also has a
+    /// "classic" cat, left out on purpose.)
+    /// </summary>
+    public static readonly (string Name, string Title)[] Figures =
+    [
+        ("citron", "Citron"), ("zest", "Agent Zest"), ("peel", "Mr Peel"), ("rind", "Inspector Rind"),
+        ("lemotron", "Lemotron"), ("lemi", "Lemi"), ("genie", "Genie (cat)"), ("jess", "Jess (cat)"), ("sid", "Sid (cat)"),
+    ];
+
+    public const string DefaultFigure = "citron";
+
+    /// <summary>The looks offered in Settings: solid fades to a wireframe while asleep, wire is a wireframe all the time.</summary>
+    public static readonly (string Name, string Title)[] Styles =
+    [
+        ("solid", "Solid (turns to a wireframe while asleep)"), ("wire", "Wireframe"),
+    ];
+
+    /// <summary>A saved avatar name, or the default when it is not one of ours.</summary>
+    public static string KnownFigure(string? name) => Figures.Any(f => f.Name == name) ? name! : DefaultFigure;
+
+    public static string TitleOf(string? name) => Figures.First(f => f.Name == KnownFigure(name)).Title;
+
+    public static string NameOf(string? title) => Figures.FirstOrDefault(f => f.Title == title).Name ?? DefaultFigure;
+
+    private static string PageFile(string name) => name is "genie" or "jess" or "sid" ? "holo-cat.html" : "holo-lemon.html";
+
+    /// <summary>Solid is the pages' own default, so only the wireframe look is asked for. Zoom 1.1 draws the figure a
+    /// little larger in its box; with no caption, the ring (and a lemon's arms and legs) still fit.</summary>
+    private static string Query(string name, string style) =>
+        $"?debug=0&label=0&zoom=1.1&cat={Uri.EscapeDataString(KnownFigure(name))}&cps={TextSpeed}" + (style == "wire" ? "&style=wire" : "");
+
+    /// <summary>The page address for one avatar, in the solid or wireframe look.</summary>
+    public static string PageUrl(string name, string style = "solid") => $"avatar/{PageFile(KnownFigure(name))}{Query(name, style)}";
 
     public void Typing()
     {

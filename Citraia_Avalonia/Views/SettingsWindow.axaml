@@ -249,10 +249,12 @@
 
                         <TextBlock Text="Avatar" FontWeight="Bold" Margin="0,8,0,0" />
                         <CheckBox IsChecked="{Binding AvatarEnabled}" Content="Show the avatar" />
-                        <TextBlock Text="An animated cat avatar that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded or nothing has happened for a while."
+                        <TextBlock Text="An animated avatar, a lemon or a cat, that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded or nothing has happened for a while."
                                    Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
-                        <TextBlock Text="Cat" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                        <TextBlock Text="Avatar" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <ComboBox ItemsSource="{Binding AvatarCatOptions}" SelectedItem="{Binding AvatarCat}" HorizontalAlignment="Left" MinWidth="180" Margin="0,0,0,8" />
+                        <TextBlock Text="Look" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                        <ComboBox ItemsSource="{Binding AvatarStyleOptions}" SelectedItem="{Binding AvatarStyle}" HorizontalAlignment="Left" MinWidth="240" Margin="0,0,0,8" />
                         <TextBlock Text="Where it sits" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <ComboBox ItemsSource="{Binding AvatarPositionOptions}" SelectedItem="{Binding AvatarPosition}" HorizontalAlignment="Left" MinWidth="240" Margin="0,0,0,8" />
                     </StackPanel>

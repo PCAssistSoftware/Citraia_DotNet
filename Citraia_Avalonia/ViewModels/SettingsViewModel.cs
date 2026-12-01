@@ -136,12 +136,14 @@ public partial class SettingsViewModel : ObservableObject
 
     [ObservableProperty] private bool _thinkingPanelOpenByDefault;
 
-    // The assistant's cat: shown or not, which cat, and which side panel it sits at the top of.
-    public string[] AvatarCatOptions { get; } = ["Genie", "Jess", "Sid"];
+    // The assistant's avatar: shown or not, which lemon or cat, its look, and which side panel it sits at the top of.
+    public string[] AvatarCatOptions { get; } = AvatarBrain.Figures.Select(f => f.Title).ToArray();
+    public string[] AvatarStyleOptions { get; } = AvatarBrain.Styles.Select(s => s.Title).ToArray();
     public string[] AvatarPositionOptions { get; } = ["Top of the chat list (left)", "Top of the stats panel (right)"];
     [ObservableProperty] private bool _avatarEnabled = true;
     [ObservableProperty] private bool _knowledgeSummarise = true; // Settings > Knowledge Bases: summaries of documents
-    [ObservableProperty] private string _avatarCat = "Genie";
+    [ObservableProperty] private string _avatarCat = "Citron";
+    [ObservableProperty] private string _avatarStyle = "Solid (turns to a wireframe while asleep)";
     [ObservableProperty] private string _avatarPosition = "Top of the chat list (left)";
 
     // Theme (System / Light / Dark): applied the moment it's picked so the choice is visible straight away, and
@@ -364,7 +366,8 @@ public partial class SettingsViewModel : ObservableObject
         ThinkingPanelOpenByDefault = _settings.Ui.ThinkingPanelOpenByDefault;
         AvatarEnabled = _settings.Ui.AvatarEnabled;
         KnowledgeSummarise = _settings.Knowledge.Summarise;
-        AvatarCat = AvatarCatOptions.FirstOrDefault(c => string.Equals(c, _settings.Ui.AvatarCat, StringComparison.OrdinalIgnoreCase)) ?? "Genie";
+        AvatarCat = AvatarBrain.TitleOf(_settings.Ui.AvatarCat);
+        AvatarStyle = AvatarStyleOptions[_settings.Ui.AvatarStyle == "wire" ? 1 : 0];
         AvatarPosition = AvatarPositionOptions[string.Equals(_settings.Ui.AvatarPosition, "right", StringComparison.OrdinalIgnoreCase) ? 1 : 0];
         Theme = string.IsNullOrWhiteSpace(_settings.Ui.Theme) ? "System" : _settings.Ui.Theme;
         // Test hook: CITRAIA_SECTION=Modules etc. preselects a section (used for screenshots).
@@ -917,7 +920,8 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Ui.ThinkingPanelOpenByDefault = ThinkingPanelOpenByDefault;
         _settings.Ui.AvatarEnabled = AvatarEnabled;
         _settings.Knowledge.Summarise = KnowledgeSummarise;
-        _settings.Ui.AvatarCat = (AvatarCat ?? "Genie").ToLowerInvariant();
+        _settings.Ui.AvatarCat = AvatarBrain.NameOf(AvatarCat);
+        _settings.Ui.AvatarStyle = AvatarStyle == AvatarStyleOptions[1] ? "wire" : "solid";
         _settings.Ui.AvatarPosition = AvatarPosition == AvatarPositionOptions[1] ? "right" : "left";
         _settings.Ui.Theme = Theme;
 
