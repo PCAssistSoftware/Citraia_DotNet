@@ -2,7 +2,7 @@
 
 ### When life gives you Lemonade, put it to work.
 
-A local, living AI agent for Lemonade Server - all the zest, none of the cloud.
+#### A local, living AI agent for Lemonade Server - all the zest, none of the cloud.
 
 A local-first AI assistant backed by a locally-running [Lemonade Server](https://lemonade-server.ai/) - everything runs on your own machine, including the model itself. It was written in **three .NET editions** plus a separate Python edition. Two of the .NET editions are now archived (see [Project status](#project-status)):
 
