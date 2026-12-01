@@ -1,0 +1,507 @@
+@using CitraiaBlazor.Knowledge
+@inject KnowledgeRepository Repository
+@inject KnowledgeIngestionService IngestionService
+@implements IDisposable
+
+<div class="knowledge-page">
+
+    <div class="create-kb">
+        <input @bind="_newKbName" placeholder="New knowledge base name" />
+        <input @bind="_newKbDescription" placeholder="Description (optional)" />
+        <button class="btn-primary" @onclick="CreateKnowledgeBase" disabled="@string.IsNullOrWhiteSpace(_newKbName)">Create</button>
+    </div>
+
+    @foreach (var kb in _knowledgeBases)
+    {
+        <div class="kb-card">
+            <div class="kb-header">
+                <div>
+                    <h3>@kb.Name</h3>
+                    @if (!string.IsNullOrEmpty(kb.Description))
+                    {
+                        <div class="kb-description">@kb.Description</div>
+                    }
+                    @if (!string.IsNullOrEmpty(kb.EmbeddingModel))
+                    {
+                        <div class="kb-description">Embedding model: @kb.EmbeddingModel</div>
+                    }
+                    @{
+                        var problem = KnowledgeCompatibility.Check(kb, IngestionService.EmbeddingModelName);
+                    }
+                    @if (problem.Length > 0)
+                    {
+                        <div class="kb-warning">
+                            @problem
+                            @if (!KnowledgeCompatibility.IsReembedding(kb.Id))
+                            {
+                                <button class="kb-reembed" @onclick="() => ReembedKnowledgeBase(kb.Id)">Re-embed</button>
+                            }
+                        </div>
+                    }
+                </div>
+                <button class="kb-delete" @onclick="() => DeleteKnowledgeBase(kb.Id)">Delete knowledge base</button>
+            </div>
+
+            <div class="kb-sources">
+                @foreach (var source in GetSources(kb.Id))
+                {
+                    <div class="source-row">
+                        <span class="source-name">@source.DisplayName</span>
+                        <span class="source-status status-@source.Status.ToLowerInvariant()">@source.Status</span>
+                        @if (source.Status == "Ready")
+                        {
+                            <span class="source-chunks">(@source.ChunkCount chunks)</span>
+                        }
+                        @if (source.Status == "Failed")
+                        {
+                            <span class="source-error" title="@source.ErrorMessage">@source.ErrorMessage</span>
+                        }
+                        else if (source.HasNote)
+                        {
+                            <span class="source-note" title="@source.ErrorMessage">@source.ErrorMessage</span>
+                        }
+                        @if (source.IsPicture)
+                        {
+                            // A picture is stored as what a vision model wrote about it: read that, or have it redone.
+                            if (source.HasPictureText)
+                            {
+                                <button class="source-action" @onclick="() => ViewPictureText(source)">View text</button>
+                            }
+                            if (source.CanReadAgain)
+                            {
+                                <button class="source-action" title="Read the picture again with the model that is loaded now" @onclick="() => ReadPictureAgain(source.Id, kb.Id)">Read again</button>
+                            }
+                        }
+                        @if (source.Status == "Ready" && !source.IsPicture && !IngestionService.IsChecking(source.Id) && !IngestionService.IsSummarising(source.Id))
+                        {
+                            var documents = Repository.ListDocuments(source.Id);
+                            var written = documents.Count(d => d.Summary is not null);
+                            if (source.SourceType == "Folder")
+                            {
+                                // A browser cannot read the folder from disk again, so it is picked again and compared with what is stored.
+                                <label class="source-action" title="Pick the same folder again: new and changed files are read, deleted ones dropped">Update from folder<InputFile class="update-folder-input" OnChange="e => UpdateFolderSource(kb.Id, source.Id, e)" multiple webkitdirectory /></label>
+                            }
+                            if (written > 0)
+                            {
+                                <button class="source-action" @onclick="() => _viewingSummaries = source">@(documents.Count == 1 ? "View summary" : $"View summaries ({written})")</button>
+                            }
+                            if (IngestionService.PendingSummaries(source.Id).Count > 0)
+                            {
+                                <button class="source-action" title="Write the missing summaries with the chat model that is loaded now" @onclick="() => SummariseSource(kb.Id, source.Id)">Summarise</button>
+                            }
+                        }
+                        <button class="source-delete" @onclick="() => DeleteSource(source.Id, kb.Id)">&times;</button>
+                    </div>
+                    @if (IngestionService.IsChecking(source.Id))
+                    {
+                        <div class="source-summary-status">Checking the folder for changes...</div>
+                    }
+                    else if (IngestionService.IsSummarising(source.Id))
+                    {
+                        <div class="source-summary-status">Writing summaries...</div>
+                    }
+                    else if (source.SummaryNote.Length > 0 && source.Status == "Ready" && IngestionService.PendingSummaries(source.Id).Count > 0)
+                    {
+                        <div class="source-summary-status warn">@source.SummaryNote</div>
+                    }
+                }
+            </div>
+
+            <div class="kb-add-source">
+                <div class="add-row">
+                    <label class="source-label">+ File</label>
+                    <InputFile OnChange="e => AddFileSource(kb.Id, e)" accept="@string.Join(",", Services.FileTextExtractor.SupportedExtensions.Concat(Services.PictureReader.PictureExtensions))" />
+                </div>
+                <div class="add-row">
+                    <label class="source-label">+ Folder</label>
+                    <InputFile OnChange="e => AddFolderSource(kb.Id, e)" multiple webkitdirectory />
+                </div>
+
+                <div class="add-row">
+                    <input @bind="_websiteUrl[kb.Id]" placeholder="https://..." />
+                    <button @onclick="() => AddWebsiteSource(kb.Id)">+ Website</button>
+                </div>
+
+                <div class="add-row">
+                    <input @bind="_textName[kb.Id]" placeholder="Name for this text" />
+                    <button @onclick="() => AddTextSource(kb.Id)">+ Text</button>
+                </div>
+                <textarea @bind="_textContent[kb.Id]" placeholder="Paste text here" rows="3"></textarea>
+
+                @if (!string.IsNullOrEmpty(_statusText.GetValueOrDefault(kb.Id)))
+                {
+                    <div class="kb-status">@_statusText[kb.Id]</div>
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@if (_viewingPicture is not null)
+{
+    <div class="picture-overlay" @onclick="ClosePictureText">
+        <div class="picture-dialog" @onclick:stopPropagation="true">
+            <h4>@_viewingPicture.DisplayName</h4>
+            <div class="picture-hint">What the model wrote about this picture. This text is what gets searched.</div>
+            <div class="picture-body">
+                @if (_viewingPictureUrl is not null)
+                {
+                    <img class="picture-thumb" src="@_viewingPictureUrl" alt="@_viewingPicture.DisplayName" />
+                }
+                <div class="picture-text">@_viewingPicture.PictureText</div>
+            </div>
+            <div class="picture-actions"><button @onclick="ClosePictureText">Close</button></div>
+        </div>
+    </div>
+}
+
+@if (_viewingSummaries is not null)
+{
+    <div class="picture-overlay" @onclick="() => _viewingSummaries = null">
+        <div class="picture-dialog" @onclick:stopPropagation="true">
+            <h4>@_viewingSummaries.DisplayName</h4>
+            <div class="picture-hint">Summaries written by a chat model. Each is searched along with the document's own text.</div>
+            <div class="summary-list">
+                @foreach (var document in Repository.ListDocuments(_viewingSummaries.Id).Where(d => d.Summary is not null))
+                {
+                    @if (document.Label.Length > 0)
+                    {
+                        <div class="summary-label">@document.Label</div>
+                    }
+                    <div class="picture-text">@document.Summary</div>
+                }
+            </div>
+            <div class="picture-actions"><button @onclick="() => _viewingSummaries = null">Close</button></div>
+        </div>
+    </div>
+}
+
+@code {
+    // The source whose summaries are open in the pop-up.
+    private KnowledgeSource? _viewingSummaries;
+
+    // Folder checks and summaries run in the background (summaries can take minutes): redraw when one starts or ends.
+    protected override void OnInitialized()
+    {
+        RefreshKnowledgeBases();
+        IngestionService.Changed += OnIngestionChanged;
+    }
+
+    private void OnIngestionChanged() => _ = InvokeAsync(() =>
+    {
+        _sourcesByKb.Clear();
+        StateHasChanged();
+    });
+
+    public void Dispose() => IngestionService.Changed -= OnIngestionChanged;
+
+    private async Task SummariseSource(string kbId, string sourceId)
+    {
+        _statusText[kbId] = "Writing summaries...";
+        var written = await IngestionService.SummariseSourceAsync(kbId, sourceId);
+        _statusText[kbId] = written > 0 ? $"Wrote {written} summar{(written == 1 ? "y" : "ies")}." : "";
+        _sourcesByKb.Remove(kbId);
+    }
+
+    /// <summary>Picking the folder again: its files are uploaded to a temporary folder and compared with what is stored.</summary>
+    private async Task UpdateFolderSource(string kbId, string sourceId, Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        var tempRoot = Path.Combine(AppContext.BaseDirectory, "data", "Uploads", Guid.NewGuid().ToString());
+        try
+        {
+            var folderPath = await SaveUploadedFolderAsync(e, tempRoot);
+            if (folderPath is null)
+            {
+                _statusText[kbId] = "No supported files in that folder.";
+                return;
+            }
+            _statusText[kbId] = "Checking for changes...";
+            StateHasChanged();
+            var changes = await IngestionService.CheckFolderAsync(kbId, sourceId, folderPath);
+            _statusText[kbId] = changes.Summary;
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't update the folder: {ex.Message}";
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { /* best-effort temp cleanup */ }
+        }
+        _sourcesByKb.Remove(kbId);
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// Saves a picked folder's supported files into tempRoot and returns the folder to read, or null if none were
+    /// supported. A browser hands over only file names, not their folders, so a file is stored under its own name (a
+    /// second file of the same name gets " (2)"): the same folder picked again gives the same names, which is what lets
+    /// a later update tell new, changed and deleted files apart.
+    /// </summary>
+    private static async Task<string?> SaveUploadedFolderAsync(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e, string tempRoot)
+    {
+        const int maxFiles = 500;
+        var supported = e.GetMultipleFiles(maxFiles)
+            .Where(f => Services.FileTextExtractor.IsSupported(f.Name) || Services.PictureReader.IsPicture(f.Name))
+            .ToList();
+        if (supported.Count == 0) return null;
+
+        var folderPath = Path.Combine(tempRoot, $"Uploaded folder ({supported.Count} files)");
+        Directory.CreateDirectory(folderPath);
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var file in supported)
+        {
+            var name = Path.GetFileName(file.Name);
+            var stem = Path.GetFileNameWithoutExtension(name);
+            var extension = Path.GetExtension(name);
+            for (var n = 2; !used.Add(name); n++) name = $"{stem} ({n}){extension}";
+            await using var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024);
+            await using var fileStream = File.Create(Path.Combine(folderPath, name));
+            await stream.CopyToAsync(fileStream);
+        }
+        return folderPath;
+    }
+
+    // The picture whose text is open in the pop-up, and a data: address for its kept copy (null if there is none).
+    private KnowledgeSource? _viewingPicture;
+    private string? _viewingPictureUrl;
+
+    private void ViewPictureText(KnowledgeSource source)
+    {
+        var image = Repository.GetPictureImage(source.Id);
+        _viewingPictureUrl = image is null ? null : "data:image/jpeg;base64," + Convert.ToBase64String(image);
+        _viewingPicture = source;
+    }
+
+    private void ClosePictureText()
+    {
+        _viewingPicture = null;
+        _viewingPictureUrl = null;
+    }
+
+    private async Task ReadPictureAgain(string sourceId, string kbId)
+    {
+        _statusText[kbId] = "Reading the picture again...";
+        _sourcesByKb.Remove(kbId);
+        StateHasChanged();
+        try
+        {
+            await IngestionService.RereadPictureAsync(kbId, sourceId, CancellationToken.None);
+            _statusText[kbId] = "Read the picture again.";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't read the picture: {ex.Message}";
+        }
+        _sourcesByKb.Remove(kbId);
+        StateHasChanged();
+    }
+
+    // RAG (Knowledge Bases), shown as a "Knowledge Bases" section of Settings like in the desktop editions. A folder is
+    // picked with the browser's folder picker and its files uploaded (see SaveUploadedFolderAsync).
+    private List<KnowledgeBaseSummary> _knowledgeBases = [];
+    private readonly Dictionary<string, List<KnowledgeSource>> _sourcesByKb = [];
+    private readonly Dictionary<string, string> _websiteUrl = [];
+    private readonly Dictionary<string, string> _textName = [];
+    private readonly Dictionary<string, string> _textContent = [];
+    private readonly Dictionary<string, string> _statusText = [];
+    private string _newKbName = "";
+    private string _newKbDescription = "";
+
+    private void RefreshKnowledgeBases()
+    {
+        _knowledgeBases = Repository.ListKnowledgeBases();
+        _sourcesByKb.Clear();
+
+        // A Dictionary<TKey,TValue> indexer getter throws KeyNotFoundException
+        // for a missing key - a KeyNotFoundException would crash the
+        // whole circuit the first time a freshly-created KB's card rendered, since @bind="_websiteUrl[kb.Id]" etc. evaluate the
+        // getter side immediately. Seeding every KB's entry here (each time
+        // the list is refreshed, including right after a new KB is created)
+        // means the indexer is never asked for a key that isn't there.
+        foreach (var kb in _knowledgeBases)
+        {
+            _websiteUrl.TryAdd(kb.Id, "");
+            _textName.TryAdd(kb.Id, "");
+            _textContent.TryAdd(kb.Id, "");
+        }
+    }
+
+    private List<KnowledgeSource> GetSources(string kbId)
+    {
+        if (!_sourcesByKb.TryGetValue(kbId, out var sources))
+        {
+            sources = Repository.ListSources(kbId);
+            _sourcesByKb[kbId] = sources;
+        }
+        return sources;
+    }
+
+    private void CreateKnowledgeBase()
+    {
+        if (string.IsNullOrWhiteSpace(_newKbName)) return;
+        Repository.CreateKnowledgeBase(_newKbName.Trim(), _newKbDescription.Trim());
+        _newKbName = "";
+        _newKbDescription = "";
+        RefreshKnowledgeBases();
+    }
+
+    // Embeds every chunk of one knowledge base again with the current embedding model (its stored text is used, so
+    // the original documents are not needed). Takes a while for a big one, and the page shows that it is working.
+    private async Task ReembedKnowledgeBase(string kbId)
+    {
+        _statusText[kbId] = "Re-embedding... this takes a while for a big knowledge base.";
+        StateHasChanged();
+        try
+        {
+            var count = await IngestionService.ReembedAsync(kbId, CancellationToken.None);
+            _statusText[kbId] = $"Re-embedded {count:N0} chunks with {IngestionService.EmbeddingModelName}.";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't re-embed: {ex.Message}";
+        }
+        _knowledgeBases = Repository.ListKnowledgeBases();
+        StateHasChanged();
+    }
+
+    private void DeleteKnowledgeBase(string id)
+    {
+        Repository.DeleteKnowledgeBase(id);
+        RefreshKnowledgeBases();
+    }
+
+    private void DeleteSource(string sourceId, string kbId)
+    {
+        Repository.DeleteSource(sourceId);
+        _sourcesByKb.Remove(kbId);
+        _knowledgeBases = Repository.ListKnowledgeBases();
+    }
+
+    private async Task AddFileSource(string kbId, Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        _statusText[kbId] = $"Ingesting {file.Name}...";
+        StateHasChanged();
+
+        // Blazor Server has no native file-picker-returns-a-local-path the
+        // way the desktop apps' OpenFileDialog does - the file's bytes live
+        // in the browser until uploaded, so they're saved to a real
+        // server-side path first (FileTextExtractor itself takes a path,
+        // not a stream), then the ingestion service takes over exactly as
+        // it already did on the desktop side.
+        var uploadsDir = Path.Combine(AppContext.BaseDirectory, "data", "Uploads");
+        Directory.CreateDirectory(uploadsDir);
+        // In a folder of its own, so the file keeps its real name (the source list shows it) without a clash.
+        var uploadFolder = Path.Combine(uploadsDir, Guid.NewGuid().ToString());
+        Directory.CreateDirectory(uploadFolder);
+        var savedPath = Path.Combine(uploadFolder, Path.GetFileName(file.Name));
+
+        try
+        {
+            await using (var stream = file.OpenReadStream(maxAllowedSize: 25 * 1024 * 1024))
+            await using (var fileStream = File.Create(savedPath))
+            {
+                await stream.CopyToAsync(fileStream);
+            }
+
+            await IngestionService.AddFileSourceAsync(kbId, savedPath, CancellationToken.None);
+            _statusText[kbId] = $"Added {file.Name}.";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't add {file.Name}: {ex.Message}";
+        }
+        finally
+        {
+            try { Directory.Delete(uploadFolder, recursive: true); } catch { /* best-effort temp cleanup */ }
+        }
+
+        _sourcesByKb.Remove(kbId);
+        _knowledgeBases = Repository.ListKnowledgeBases();
+        StateHasChanged();
+    }
+
+    /// <summary>
+    /// A browser can't hand over a real folder path, so a picked folder's
+    /// files are uploaded into a temp folder first and ingested from there
+    /// with the same AddFolderSourceAsync the desktop apps use (supported
+    /// file types only; unreadable files are skipped by that method).
+    /// </summary>
+    private async Task AddFolderSource(string kbId, Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        _statusText[kbId] = "Uploading the folder...";
+        StateHasChanged();
+
+        var tempRoot = Path.Combine(AppContext.BaseDirectory, "data", "Uploads", Guid.NewGuid().ToString());
+        try
+        {
+            // The folder's name ("Uploaded folder (N files)") becomes the source's display name.
+            var folderPath = await SaveUploadedFolderAsync(e, tempRoot);
+            if (folderPath is null)
+            {
+                _statusText[kbId] = $"No supported files in that folder (supported: {string.Join(", ", Services.FileTextExtractor.SupportedExtensions)}).";
+                return;
+            }
+            _statusText[kbId] = "Reading the files...";
+            StateHasChanged();
+            await IngestionService.AddFolderSourceAsync(kbId, folderPath, CancellationToken.None);
+            _statusText[kbId] = $"Added the folder ({Directory.GetFiles(folderPath).Length} files).";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't add folder: {ex.Message}";
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); } catch { /* best-effort temp cleanup */ }
+        }
+
+        _sourcesByKb.Remove(kbId);
+        _knowledgeBases = Repository.ListKnowledgeBases();
+        StateHasChanged();
+    }
+
+    private async Task AddWebsiteSource(string kbId)
+    {
+        if (!_websiteUrl.TryGetValue(kbId, out var url) || string.IsNullOrWhiteSpace(url)) return;
+
+        _statusText[kbId] = $"Fetching {url}...";
+        StateHasChanged();
+        try
+        {
+            await IngestionService.AddWebsiteSourceAsync(kbId, url.Trim(), CancellationToken.None);
+            _statusText[kbId] = $"Added {url}.";
+            _websiteUrl[kbId] = "";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't add {url}: {ex.Message}";
+        }
+        _sourcesByKb.Remove(kbId);
+        _knowledgeBases = Repository.ListKnowledgeBases();
+    }
+
+    private async Task AddTextSource(string kbId)
+    {
+        var name = _textName.GetValueOrDefault(kbId, "").Trim();
+        var content = _textContent.GetValueOrDefault(kbId, "").Trim();
+        if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(content)) return;
+
+        _statusText[kbId] = "Ingesting text...";
+        StateHasChanged();
+        try
+        {
+            await IngestionService.AddTextSourceAsync(kbId, content, name, CancellationToken.None);
+            _statusText[kbId] = $"Added \"{name}\".";
+            _textName[kbId] = "";
+            _textContent[kbId] = "";
+        }
+        catch (Exception ex)
+        {
+            _statusText[kbId] = $"Couldn't add text: {ex.Message}";
+        }
+        _sourcesByKb.Remove(kbId);
+        _knowledgeBases = Repository.ListKnowledgeBases();
+    }
+}

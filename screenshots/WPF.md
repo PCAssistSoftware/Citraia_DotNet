@@ -1,4 +1,4 @@
-# Lemon Rind - WPF edition screenshots
+# Citraia - WPF edition screenshots
 
 The original Windows desktop app (VB.NET / WPF). Other editions: [Avalonia](Avalonia.md) | [Blazor](Blazor.md) | [back to the README](../README.md)
 

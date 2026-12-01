@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="Citraia_Avalonia/CitraiaAvalonia.csproj" />
+  <Project Path="Citraia_Blazor/CitraiaBlazor.csproj" />
+</Solution>

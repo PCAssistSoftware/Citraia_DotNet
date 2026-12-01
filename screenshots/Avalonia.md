@@ -1,4 +1,4 @@
-# Lemon Rind - Avalonia edition screenshots
+# Citraia - Avalonia edition screenshots
 
 The cross-platform desktop app (C# / Avalonia) - the same features as the WPF edition, running natively on Windows, Linux and macOS. Light theme throughout, plus one dark-mode view. Other editions: [WPF](WPF.md) | [Blazor](Blazor.md) | [back to the README](../README.md)
 

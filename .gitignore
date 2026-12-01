@@ -20,11 +20,11 @@ publish/
 # Manual project backup archives (large, not source) - these now live outside the repo (..\Backups), kept here as a safety net
 Backups/
 
-# Private development notes - not part of the public project (the WPF project's is LemonRind_WPF\LemonRind_WPF.md)
+# Private development notes - not part of the public project (the WPF project's is Citraia_WPF\Citraia_WPF.md)
 CLAUDE.md
-LemonRind_WPF.md
-LemonRind_Avalonia.md
-LemonRind_Blazor.md
+Citraia_WPF.md
+Citraia_Avalonia.md
+Citraia_Blazor.md
 reference/
 Reference/
 

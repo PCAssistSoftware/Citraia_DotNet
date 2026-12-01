@@ -1,4 +1,4 @@
-# Lemon Rind - Blazor edition screenshots
+# Citraia - Blazor edition screenshots
 
 The browser edition (C# / Blazor Server) - the same features as the desktop editions, used from any web browser on any OS. Light theme throughout, plus one dark-mode view. Other editions: [WPF](WPF.md) | [Avalonia](Avalonia.md) | [back to the README](../README.md)
 

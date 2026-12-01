@@ -1,19 +1,23 @@
-# Lemon Rind - Local AI Agent for Lemonade
+# Citraia - Local AI Agent for Lemonade
 
-### "All the zest, none of the cloud."
+### When life gives you Lemonade, put it to work.
+
+A local, living AI agent for Lemonade Server - all the zest, none of the cloud.
 
 A local-first AI assistant backed by a locally-running [Lemonade Server](https://lemonade-server.ai/) - everything runs on your own machine, including the model itself. It was written in **three .NET editions** plus a separate Python edition. Two of the .NET editions are now archived (see [Project status](#project-status)):
 
 | Edition | Folder | Stack | Runs on | Status |
 |---|---|---|---|---|
-| **Blazor** | `LemonRind_Blazor\` | C#, Blazor Server, .NET 10 | Any OS - the app runs as a small web server and you use it in a browser | Maintained |
-| **Python** | [`LemonRind_Python`](https://github.com/PCAssistSoftware/LemonRind_Python) (own repo) | Python 3.12+, NiceGUI (plus a terminal chat) | Any OS - the app runs as a small web server and you use it in a browser | Main edition |
-| **WPF** | `LemonRind_WPF\` | VB.NET, WPF, .NET 10 | Windows | **Archived** |
-| **Avalonia** | `LemonRind_Avalonia\` | C#, Avalonia 12, .NET 10 | Windows, Linux, macOS (native desktop app) | **Archived** |
+| **Blazor** | `Citraia_Blazor\` | C#, Blazor Server, .NET 10 | Any OS - the app runs as a small web server and you use it in a browser | Maintained |
+| **Python** | [`Citraia`](https://github.com/PCAssistSoftware/Citraia) (own repo) | Python 3.12+, NiceGUI (plus a terminal chat) | Any OS - the app runs as a small web server and you use it in a browser | Main edition |
+| **WPF** | `Citraia_WPF\` | VB.NET, WPF, .NET 10 | Windows | **Archived** |
+| **Avalonia** | `Citraia_Avalonia\` | C#, Avalonia 12, .NET 10 | Windows, Linux, macOS (native desktop app) | **Archived** |
 
 This was built as a learning exercise and proof of concept - a way to explore agentic AI app design (tool calling, memory, context management, RAG) hands-on, not a polished commercial product. The WPF app came first; the Avalonia and Blazor editions were then ported from it, stage by stage, to see how the same design carries across UI frameworks and operating systems.
 
 I then decided to create a Python version as everything I read tells me that is the better route to take when programming for AI tools, and it was an area I wanted to learn about.
+
+**Citraia was called Lemon Rind until December 2026.** Existing data carries over: the first time an edition starts, it renames its old `lemonrind.db` to `citraia.db`, memory packs exported under the old name still import, and old automatic backups are pruned along with new ones. The edition folders, project files and solution files now use the new name (for example `Citraia_Blazor\CitraiaBlazor.csproj` and `Citraia.slnx`).
 
 ## Project status
 
@@ -35,19 +39,19 @@ The feature lists below describe the editions as they were when WPF and Avalonia
 
 ## The three editions
 
-Everything below under "Core chat experience" to "Data & security" applies to **all three** unless noted. The solution file `LemonRind.slnx` opens all three projects together in Visual Studio; `LemonRind.CrossPlatform.slnx` holds just Avalonia and Blazor, for building on Linux or macOS (the WPF project is Windows-only).
+Everything below under "Core chat experience" to "Data & security" applies to **all three** unless noted. The solution file `Citraia.slnx` opens all three projects together in Visual Studio; `Citraia.CrossPlatform.slnx` holds just Avalonia and Blazor, for building on Linux or macOS (the WPF project is Windows-only).
 
-### WPF (`LemonRind_WPF`) - archived
+### WPF (`Citraia_WPF`) - archived
 
 **Archived: no longer developed** (see [Project status](#project-status)).
 
-The original and the behavioural reference for the other two. Open `LemonRind.slnx` in Visual Studio, or:
+The original and the behavioural reference for the other two. Open `Citraia.slnx` in Visual Studio, or:
 
 ```
-dotnet run --project LemonRind_WPF/LemonRind.vbproj
+dotnet run --project Citraia_WPF/Citraia.vbproj
 ```
 
-### Avalonia (`LemonRind_Avalonia`) - cross-platform desktop, archived
+### Avalonia (`Citraia_Avalonia`) - cross-platform desktop, archived
 
 **Archived: no longer developed** (see [Project status](#project-status)).
 
@@ -59,27 +63,27 @@ The same app as a native desktop application on Windows, Linux and macOS, from o
 - The same animated cat avatar as the Blazor edition, shown in a built-in web view. Choose Genie, Jess or Sid, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
 
 ```
-dotnet run --project LemonRind_Avalonia/LemonRindAvalonia.csproj
+dotnet run --project Citraia_Avalonia/CitraiaAvalonia.csproj
 ```
 
 To run it on Linux without installing the SDK there, publish a self-contained build on any machine and copy the folder across (the executable bit does not survive a Windows-to-Linux copy, so `chmod +x` the binary):
 
 ```
-dotnet publish LemonRind_Avalonia/LemonRindAvalonia.csproj -c Debug -r linux-x64 --self-contained
+dotnet publish Citraia_Avalonia/CitraiaAvalonia.csproj -c Debug -r linux-x64 --self-contained
 ```
 
-### Blazor (`LemonRind_Blazor`) - runs in a browser
+### Blazor (`Citraia_Blazor`) - runs in a browser
 
 The same app as a Blazor Server web app: start it, then open it in any browser - handy for a Linux box or a headless server. It has the same theme, resizable panes, icons and log-viewer controls as the Avalonia edition (theme and pane widths are remembered per browser), and on a narrow window or phone the chat list and stats panel turn into slide-in drawers.
 
 It also has an animated holographic cat avatar that shows what the assistant is doing: listening while you type, thinking, speaking as the reply arrives, and asleep when no model is loaded. Choose Genie, Jess or Sid, and whether it sits at the top of the chat list or the stats panel, in Settings -> Interface.
 
 ```
-cd LemonRind_Blazor
+cd Citraia_Blazor
 dotnet run --urls http://localhost:5031
 ```
 
-then browse to `http://localhost:5031`. **There is no login**, so only bind it to your own machine or a network you trust (see the note in the Blazor project's own notes about adding authentication before exposing it more widely). `dotnet publish -c Debug` writes a ready-to-copy folder (`bin\Debug\publish\`) that needs only the .NET 10 ASP.NET Core runtime on the target machine: run `dotnet LemonRindBlazor.dll --urls ...` from inside it.
+then browse to `http://localhost:5031`. **There is no login**, so only bind it to your own machine or a network you trust (see the note in the Blazor project's own notes about adding authentication before exposing it more widely). `dotnet publish -c Debug` writes a ready-to-copy folder (`bin\Debug\publish\`) that needs only the .NET 10 ASP.NET Core runtime on the target machine: run `dotnet CitraiaBlazor.dll --urls ...` from inside it.
 
 > **Build note (Avalonia and Blazor):** they use `SixLabors.ImageSharp` 4.x, which needs a licence file for **Release** builds (Debug builds work and just print a warning). See [Six Labors' licensing](https://sixlabors.com/pricing/) if you want Release builds.
 
@@ -129,7 +133,7 @@ A deliberate design priority throughout:
 - A stable, cacheable system prompt - only genuinely stable content lives here, so Lemonade's prefix-based KV-cache can actually reuse work between turns
 - Volatile per-turn content (memories, knowledge-base results) is folded into the outgoing message only, never into the stored conversation
 - Short-term compaction - once context usage crosses a threshold, older messages get summarized into a running paragraph; nothing is lost from the actual saved transcript
-- Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories, where Blazor and Avalonia can also export everything remembered as a **memory pack** (a small JSON file) and import one, from this or another copy of Lemon Rind, Python edition included
+- Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories, where Blazor and Avalonia can also export everything remembered as a **memory pack** (a small JSON file) and import one, from this or another copy of Citraia, Python edition included
 - Images are stripped from history except the newest occurrence
 - A disabled module's tools are never included in the request at all
 
@@ -149,7 +153,7 @@ A deliberate design priority throughout:
 
 ## Where things live
 
-- `LemonRind_WPF\`, `LemonRind_Avalonia\`, `LemonRind_Blazor\` - the application source, one folder per edition
+- `Citraia_WPF\`, `Citraia_Avalonia\`, `Citraia_Blazor\` - the application source, one folder per edition
 - `data\appsettings.json` (inside each app's portable data folder, next to the built binaries) - Lemonade URL, SearXNG URL, API keys for search providers, module toggles, and every other runtime setting; almost all of it is also editable live from the Settings screen without a restart. The three editions share the same database schema and settings layout; each keeps its own data folder
 - `screenshots\` - screenshots of each edition (see below)
 
