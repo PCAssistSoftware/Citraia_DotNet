@@ -90,11 +90,14 @@ then browse to `http://localhost:5031`. **There is no login**, so only bind it t
 ## Core chat experience
 
 - Streaming replies, with a collapsible "thinking" panel for models that return separate reasoning content
+- Type while the assistant is working - press Enter and your message waits in a queue; if the assistant is using tools it is given the message at its next step, otherwise it is sent as soon as the reply ends
+- A reply cut off at the longest-reply limit (Settings -> Assistant) gets a Continue button that asks the model to carry on from where it stopped
 - Model selector grouped by capability (Chat / Image / Embedding / Other), read live from Lemonade
-- Model details panel - capabilities, context window, size, backend, and the real launch arguments for the loaded model
+- Model details panel - capabilities, context window, size, backend, whether the model fits in memory, and the real launch arguments for the loaded model
 - Health indicator for whether Lemonade is reachable, with auto-reconnect
 - Live Lemonade log viewer, streaming the server's own logs in real time
-- Per-turn and per-session stats - tokens in/out, tokens/sec, time-to-first-token, running context-usage bar
+- Per-turn and per-session stats - tokens in/out, tokens/sec, time-to-first-token, running context-usage bar - plus a Lemonade server card showing how busy the server is (processor, graphics and memory)
+- Usage screen - tokens and speed over time, per model and per tool, from every request the app has saved
 - Real tool-call outcomes shown as a genuine success/fail per call, with the actual error on hover if it failed
 - Image analysis - attach an image to a vision-capable model
 - Date dividers with hover timestamps
@@ -109,7 +112,7 @@ Settings -> Persona lets the assistant "learn" who it's talking to - a standing 
 
 - Identity - a name and personality for the assistant
 - About you - a short standing bio, included on every turn unconditionally
-- Writing style - tone, verbosity, emoji use, plus free text for anything else
+- Writing style - tone, length, emoji use and vocabulary, formatting to avoid (Markdown, headers, tables, lists), habits to avoid (flattery, em dashes), plus free text for anything else
 
 ## Modules
 
@@ -119,10 +122,10 @@ Every capability beyond the core chat is a self-contained module, independently 
 - Web reader - fetches and reads a specific web page's text via the same swappable engine, with real SSRF protection when using direct fetch; also exposes a multi-page site crawl (up to 30 pages, following internal links) when a Firecrawl API key is configured
 - File system access - reads and writes files in specific sandboxed folders only, with an approval dialog before any write
 - Coder - code-aware search/read/edit tools over the same sandboxed folders, with syntax-checked edits
-- MCP servers - connects to external MCP servers over stdio and exposes their tools
+- MCP servers - connects to external MCP servers (started as a program, or reached at a web address) and exposes their tools; one button adds Lemonade's own tools (speech to text, picture drawing, its models)
 - Image generation - generates images from a text prompt via Lemonade's configured image model
-- Scheduler - runs a saved prompt through the full tool-enabled assistant on a cron schedule
-- Knowledge Bases - lets a chat attach ingested files/folders/websites/pasted text so relevant content is folded into replies. In Blazor and Avalonia a folder can be brought up to date (Avalonia: Check for changes; Blazor: Update from folder, picking the folder again): only new and changed files are read again and deleted ones dropped. A chat model that is already loaded also writes a short summary of each document in the background (never loading one for it); summaries are searched with the documents, which helps broad questions, and can be read in Settings
+- Scheduler - runs a saved prompt through the full tool-enabled assistant on a cron schedule. Run now tries a job straight away; each run's chat ends with when it finished and how long it took; limits for one run (time, tool rounds, longest reply) are set in Settings; a reply cut off at the limit is continued automatically, and a run that is still cut off is marked "cut short". The header says when a job is running, and switching to a different model meanwhile asks first
+- Knowledge Bases - lets a chat attach ingested files/folders/websites/pasted text/pictures (pictures are read by the vision model that is loaded) so relevant content is folded into replies. Each knowledge base records its embedding model, and one button re-embeds it if that model changes. In Blazor and Avalonia a folder can be brought up to date (Avalonia: Check for changes; Blazor: Update from folder, picking the folder again): only new and changed files are read again and deleted ones dropped. A chat model that is already loaded also writes a short summary of each document in the background (never loading one for it); summaries are searched with the documents, which helps broad questions, and can be read in Settings
 - Auto-backup - periodically zips the data folder (including all settings) to a separate folder as a safety net; off by default
 - Memory (Blazor and Avalonia) - the remember and recall tools: ask the assistant to "remember that..." and it saves the fact at once and says so, and it can look up what it remembers. Facts you simply mention are still picked up automatically after each reply. On by default
 
@@ -132,7 +135,8 @@ A deliberate design priority throughout:
 
 - A stable, cacheable system prompt - only genuinely stable content lives here, so Lemonade's prefix-based KV-cache can actually reuse work between turns
 - Volatile per-turn content (memories, knowledge-base results) is folded into the outgoing message only, never into the stored conversation
-- Short-term compaction - once context usage crosses a threshold, older messages get summarized into a running paragraph; nothing is lost from the actual saved transcript
+- Short-term compaction - once context usage crosses a threshold, older messages get summarized into a running paragraph; nothing is lost from the actual saved transcript. If Lemonade still refuses a request as too long, older messages are summarized and it is sent once more
+- A long tool result (a big web page, say) is handed over in pieces, and the model reads on with a built-in `read_more` tool, so nothing is lost and no single result fills the context
 - Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories, where Blazor and Avalonia can also export everything remembered as a **memory pack** (a small JSON file) and import one, from this or another copy of Citraia, Python edition included
 - Images are stripped from history except the newest occurrence
 - A disabled module's tools are never included in the request at all
@@ -140,7 +144,7 @@ A deliberate design priority throughout:
 ## Organization
 
 - Folders and tags for the sidebar
-- Full-text search across all chats (titles, message text, folder names and tags - Avalonia and Blazor)
+- Full-text search across all chats (titles, message text, folder names and tags - Avalonia and Blazor), with the matching words highlighted
 - Auto-tagging (e.g. `image`, `scheduled`) so a session's origin is visible at a glance
 - Export any chat to Markdown, with thinking/tool use/images all preserved
 
