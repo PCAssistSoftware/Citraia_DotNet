@@ -12,7 +12,7 @@ The browser edition (C# / Blazor Server) - the same features as the desktop edit
 
 ![Overview, dark mode](<Blazor/Overview (dark).png>)
 
-**The avatar** - the three cats, and the avatar listening, thinking, speaking and asleep
+**The avatar** - the six lemons, Citron listening, thinking, speaking and asleep (fading to a wireframe), and the three cats
 
 ![The avatar](<Blazor/Avatar.png>)
 
