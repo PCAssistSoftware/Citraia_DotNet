@@ -123,6 +123,10 @@
                         <option value="@model">@model</option>
                     }
                 </select>
+                <label class="job-unattended" title="Nobody is there to answer a permission question in a scheduled run, so tools that normally ask (for example MCP servers that send email) are refused unless you switch this on. Do that only for a job you trust.">
+                    <input type="checkbox" checked="@job.AllowUnattendedTools" @onchange="e => SetUnattended(job, (bool)e.Value!)" />
+                    Allow tools that normally ask permission to run without asking
+                </label>
                 <div class="job-times">
                     <span>Last run: @(job.LastRunAt.HasValue ? job.LastRunAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "Never run")@LastRunDetail(job)</span>
                     <span>Next run: @(job.NextRunAt.HasValue ? job.NextRunAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "Never (invalid schedule)")</span>
@@ -307,6 +311,12 @@
         {
             _statusText = $"Couldn't schedule that: {ex.Message}. Use a standard 5-field cron expression, e.g. '0 19 * * 5' for 7pm every Friday, interpreted in your own local timezone.";
         }
+    }
+
+    private void SetUnattended(ScheduledJob job, bool allow)
+    {
+        Repository.SetAllowUnattendedTools(job.Id, allow);
+        job.AllowUnattendedTools = allow;
     }
 
     private void ToggleJob(ScheduledJob job, bool isEnabled)

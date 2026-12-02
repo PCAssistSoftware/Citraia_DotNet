@@ -407,7 +407,7 @@
                         <Border BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,0,0,8">
                             <StackPanel Spacing="4">
                                 <TextBlock Text="Lemonade's own tools" FontWeight="SemiBold" />
-                                <TextBlock Text="The Lemonade server you are connected to offers tools of its own: speech to text (Whisper), picture drawing and asking its other models. One click adds them. Some of them load other models, which can swap the one that is loaded, and they run without asking first." Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="The Lemonade server you are connected to offers tools of its own: speech to text (Whisper), picture drawing and asking its other models. One click adds them. Some of them load other models, which can swap the one that is loaded. They ask before running, except the ones that only read (health, lists, search). You can switch off single tools under the server below." Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
                                 <Button Classes="primary" Content="Add Lemonade's tools" Command="{Binding AddLemonadeMcpToolsCommand}" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,8" />
                                 <TextBlock Text="Paste a server's own {&quot;mcpServers&quot;: {...}} config (most MCP servers' docs give you this)" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
                                 <TextBox Text="{Binding PendingMcpServerConfigJson}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
@@ -427,6 +427,7 @@
                         <ItemsControl ItemsSource="{Binding McpServers}">
                             <ItemsControl.ItemTemplate>
                                 <DataTemplate x:DataType="vm:McpServerRowViewModel">
+                                    <StackPanel Margin="0,4">
                                     <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,2">
                                         <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled}" />
                                         <StackPanel Grid.Column="1" Margin="6,0,0,0">
@@ -440,6 +441,23 @@
                                                 Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).DeleteMcpServerCommand}"
                                                 CommandParameter="{Binding}" />
                                     </Grid>
+                                    <CheckBox IsChecked="{Binding RequireApproval}" Content="Ask me before running its tools" Margin="24,0,0,0" FontSize="12" />
+                                    <CheckBox IsChecked="{Binding SkipReadOnly}" IsEnabled="{Binding RequireApproval}" Content="...but not for tools it marks as read-only (they change nothing)" Margin="24,0,0,0" FontSize="12" />
+                                    <Expander IsVisible="{Binding HasTools}" Header="{Binding ToolsHeader}" Margin="24,0,0,0" FontSize="12">
+                                        <ItemsControl ItemsSource="{Binding Tools}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate x:DataType="vm:McpToolRowViewModel">
+                                                    <CheckBox IsChecked="{Binding IsOn}" IsEnabled="{Binding CanChange}" Margin="0,1">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Label}" FontFamily="Consolas" FontSize="12" />
+                                                            <TextBlock Text="{Binding Note}" Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </CheckBox>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </Expander>
+                                    </StackPanel>
                                 </DataTemplate>
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
@@ -541,6 +559,8 @@
                                             <TextBox Text="{Binding CronExpressionText}" />
                                             <TextBox Text="{Binding Prompt}" AcceptsReturn="True" Height="50" TextWrapping="Wrap" />
                                             <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).SchedulerAvailableModels}" SelectedItem="{Binding ModelId}" HorizontalAlignment="Left" MinWidth="200" />
+                                            <CheckBox IsChecked="{Binding AllowUnattendedTools}" Content="Allow tools that normally ask permission to run without asking" FontSize="12"
+                                                      ToolTip.Tip="Nobody is there to answer a permission question in a scheduled run, so tools that normally ask (for example MCP servers that send email) are refused unless you switch this on. Do that only for a job you trust." />
                                             <TextBlock Text="{Binding LastRunDisplay, StringFormat='Last run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />
                                             <TextBlock Text="{Binding NextRunDisplay, StringFormat='Next run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />
                                             <Button Classes="primary" Content="Save changes"

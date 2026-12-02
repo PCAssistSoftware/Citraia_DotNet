@@ -212,3 +212,11 @@
     opacity: 0.5;
     cursor: default;
 }
+
+.job-unattended {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}

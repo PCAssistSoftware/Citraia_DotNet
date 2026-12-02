@@ -550,6 +550,23 @@ public partial class SettingsViewModel : ObservableObject
             string.Join(", ", config.EnvironmentVariables.Keys),
             config.IsEnabled);
         row.PersistIsEnabled = isEnabled => _ = ToggleMcpServerAsync(row, isEnabled);
+
+        // Set the values first, then the persisting callbacks, so showing the row writes nothing back.
+        row.RequireApproval = config.RequireApproval;
+        row.SkipReadOnly = config.SkipReadOnly;
+        row.PersistRequireApproval = require => _mcpServerRepository.SetRequireApproval(row.Id, require);
+        row.PersistSkipReadOnly = skip => _mcpServerRepository.SetSkipReadOnly(row.Id, skip);
+        foreach (var tool in _moduleRegistry.AllModules.OfType<McpModule>().FirstOrDefault()?.ListTools(config.Id) ?? [])
+        {
+            var toolRow = new McpToolRowViewModel(tool.Name, tool.Description, tool.ReadOnly, tool.HiddenByOwnSearch, !config.DisabledTools.Contains(tool.Name));
+            toolRow.PersistIsOn = on =>
+            {
+                _mcpServerRepository.SetToolEnabled(row.Id, tool.Name, on);
+                row.RefreshToolsHeader();
+            };
+            row.Tools.Add(toolRow);
+        }
+        row.RefreshToolsHeader();
         return row;
     }
 
@@ -591,6 +608,7 @@ public partial class SettingsViewModel : ObservableObject
             {
                 McpStatusText = "Connecting...";
                 await _moduleRegistry.ReconcileEnabledModulesAsync(CancellationToken.None);
+                RefreshMcpServers();
                 McpStatusText = $"Imported and connected: {string.Join(", ", importedNames)}.";
             }
             else
@@ -619,10 +637,11 @@ public partial class SettingsViewModel : ObservableObject
             return;
         }
 
-        _mcpServerRepository.CreateHttpServer(LemonadeGateway.ServerName, url, headers);
+        _mcpServerRepository.CreateHttpServer(LemonadeGateway.ServerName, url, headers, skipReadOnly: true);
         RefreshMcpServers();
         McpStatusText = "Connecting...";
         await _moduleRegistry.ReconcileEnabledModulesAsync(CancellationToken.None);
+        RefreshMcpServers();
         McpStatusText = "Added Lemonade's tools and connected.";
     }
 
@@ -650,6 +669,7 @@ public partial class SettingsViewModel : ObservableObject
         RefreshMcpServers();
         McpStatusText = "Connecting...";
         await _moduleRegistry.ReconcileEnabledModulesAsync(CancellationToken.None);
+        RefreshMcpServers();
         McpStatusText = "Added and connected.";
     }
 
@@ -669,6 +689,7 @@ public partial class SettingsViewModel : ObservableObject
         _mcpServerRepository.SetEnabled(row.Id, isEnabled);
         McpStatusText = isEnabled ? $"Connecting {row.Name}..." : $"Disconnecting {row.Name}...";
         await _moduleRegistry.ReconcileEnabledModulesAsync(CancellationToken.None);
+        RefreshMcpServers();
         McpStatusText = isEnabled ? $"{row.Name} connected." : $"{row.Name} disconnected.";
     }
 
@@ -714,6 +735,8 @@ public partial class SettingsViewModel : ObservableObject
             job.NextRunAt.HasValue ? $"{job.NextRunAt.Value.ToLocalTime():dd/MM/yyyy HH:mm}" : "Never (invalid schedule)",
             job.IsEnabled);
         row.PersistIsEnabled = isEnabled => _schedulerRepository.SetEnabled(row.Id, isEnabled);
+        row.AllowUnattendedTools = job.AllowUnattendedTools;
+        row.PersistAllowUnattendedTools = allow => _schedulerRepository.SetAllowUnattendedTools(row.Id, allow);
         return row;
     }
 

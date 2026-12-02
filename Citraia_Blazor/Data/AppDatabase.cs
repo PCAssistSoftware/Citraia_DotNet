@@ -276,6 +276,8 @@ public class AppDatabase
         // How the last run ended ("ok", "failed", "timed out", "cut short") and how long it took, in seconds.
         AddColumnIfMissing(connection, "ScheduledJobs", "LastStatus", "TEXT NULL");
         AddColumnIfMissing(connection, "ScheduledJobs", "LastDurationSeconds", "REAL NULL");
+        // Tools that normally ask permission (MCP servers) cannot ask when nobody is there: a job refuses them unless this is on.
+        AddColumnIfMissing(connection, "ScheduledJobs", "AllowUnattendedTools", "INTEGER NOT NULL DEFAULT 0");
 
         // The embedding model that built a knowledge base's vectors, and how many numbers each vector has, so a later
         // change of embedding model is noticed instead of silently ruining its search. Null for knowledge bases built

@@ -22,6 +22,12 @@ public class ScheduledJob
 
     /// <summary>How long the last run took, in seconds. Null for runs from before this was recorded.</summary>
     public double? LastDurationSeconds { get; set; }
+
+    /// <summary>
+    /// Tools that normally ask for permission (MCP servers, for one) cannot ask while nobody is there. They are
+    /// refused in this job's runs unless this is on, which says "I accept that this runs them unattended".
+    /// </summary>
+    public bool AllowUnattendedTools { get; set; }
 }
 
 /// <summary>
@@ -77,6 +83,16 @@ public class SchedulerRepository(AppDatabase database)
         command.ExecuteNonQuery();
     }
 
+    public void SetAllowUnattendedTools(string id, bool allow)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE ScheduledJobs SET AllowUnattendedTools = @allow WHERE Id = @id;";
+        command.Parameters.AddWithValue("@allow", allow ? 1 : 0);
+        command.Parameters.AddWithValue("@id", id);
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Called by the poller right after a job fires - records when it ran, how it ended, how long it took, and when it's due next (null if the schedule has no future occurrence).</summary>
     public void RecordRun(string id, DateTime ranAt, DateTime? nextRunAt, string status, double seconds)
     {
@@ -105,7 +121,7 @@ public class SchedulerRepository(AppDatabase database)
         var results = new List<ScheduledJob>();
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds FROM ScheduledJobs ORDER BY CreatedAt ASC;";
+        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds, AllowUnattendedTools FROM ScheduledJobs ORDER BY CreatedAt ASC;";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -122,6 +138,7 @@ public class SchedulerRepository(AppDatabase database)
                 ModelId = reader.IsDBNull(8) ? null : reader.GetString(8),
                 LastStatus = reader.IsDBNull(9) ? null : reader.GetString(9),
                 LastDurationSeconds = reader.IsDBNull(10) ? null : reader.GetDouble(10),
+                AllowUnattendedTools = reader.GetInt32(11) != 0,
             });
         }
         return results;

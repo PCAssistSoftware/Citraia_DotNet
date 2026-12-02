@@ -16,6 +16,15 @@ public class McpServerConfig
     public string Url { get; set; } = "";
     public Dictionary<string, string> Headers { get; set; } = [];
     public bool IsEnabled { get; set; }
+
+    /// <summary>Ask before each run of this server's tools.</summary>
+    public bool RequireApproval { get; set; } = true;
+
+    /// <summary>...except tools the server marks as read-only (a hint from the server, so off unless chosen).</summary>
+    public bool SkipReadOnly { get; set; }
+
+    /// <summary>Tools switched off, by the server's own names: the model is never offered them.</summary>
+    public List<string> DisabledTools { get; set; } = [];
     public DateTime CreatedAt { get; set; }
 }
 
@@ -47,15 +56,16 @@ public class McpServerRepository(AppDatabase database)
     }
 
     /// <summary>Adds a server that is already running and reached at a web address.</summary>
-    public string CreateHttpServer(string name, string url, Dictionary<string, string> headers)
+    public string CreateHttpServer(string name, string url, Dictionary<string, string> headers, bool skipReadOnly = false)
     {
         var id = Guid.NewGuid().ToString();
         using var connection = database.OpenConnection();
         using var dbCommand = connection.CreateCommand();
         dbCommand.CommandText = """
-            INSERT INTO McpServers (Id, Name, Command, ArgumentsJson, EnvironmentVariablesJson, Url, HeadersJson, IsEnabled, CreatedAt)
-            VALUES (@id, @name, '', '[]', '{}', @url, @headersJson, 1, @createdAt);
+            INSERT INTO McpServers (Id, Name, Command, ArgumentsJson, EnvironmentVariablesJson, Url, HeadersJson, IsEnabled, SkipReadOnly, CreatedAt)
+            VALUES (@id, @name, '', '[]', '{}', @url, @headersJson, 1, @skipReadOnly, @createdAt);
             """;
+        dbCommand.Parameters.AddWithValue("@skipReadOnly", skipReadOnly ? 1 : 0);
         dbCommand.Parameters.AddWithValue("@id", id);
         dbCommand.Parameters.AddWithValue("@name", name);
         dbCommand.Parameters.AddWithValue("@url", url);
@@ -78,6 +88,37 @@ public class McpServerRepository(AppDatabase database)
         command.ExecuteNonQuery();
     }
 
+    public void SetRequireApproval(string id, bool require) => SetFlag(id, "RequireApproval", require);
+
+    public void SetSkipReadOnly(string id, bool skip) => SetFlag(id, "SkipReadOnly", skip);
+
+    // column is one of the two fixed names above, never input.
+    private void SetFlag(string id, string column, bool value)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = $"UPDATE McpServers SET {column} = @value WHERE Id = @id;";
+        command.Parameters.AddWithValue("@value", value ? 1 : 0);
+        command.Parameters.AddWithValue("@id", id);
+        command.ExecuteNonQuery();
+    }
+
+    /// <summary>Switches one of a server's tools on or off. The name is kept while the server is not connected.</summary>
+    public void SetToolEnabled(string id, string tool, bool enabled)
+    {
+        var server = ListServers().FirstOrDefault(s => s.Id == id);
+        if (server is null) return;
+        var off = server.DisabledTools.Where(n => n != tool).ToList();
+        if (!enabled) off.Add(tool);
+        off.Sort(StringComparer.Ordinal);
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE McpServers SET DisabledToolsJson = @json WHERE Id = @id;";
+        command.Parameters.AddWithValue("@json", JsonSerializer.Serialize(off));
+        command.Parameters.AddWithValue("@id", id);
+        command.ExecuteNonQuery();
+    }
+
     public void DeleteServer(string id)
     {
         using var connection = database.OpenConnection();
@@ -92,7 +133,7 @@ public class McpServerRepository(AppDatabase database)
         var results = new List<McpServerConfig>();
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Name, Command, ArgumentsJson, EnvironmentVariablesJson, IsEnabled, CreatedAt, Url, HeadersJson FROM McpServers ORDER BY CreatedAt ASC;";
+        command.CommandText = "SELECT Id, Name, Command, ArgumentsJson, EnvironmentVariablesJson, IsEnabled, CreatedAt, Url, HeadersJson, RequireApproval, SkipReadOnly, DisabledToolsJson FROM McpServers ORDER BY CreatedAt ASC;";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -107,6 +148,9 @@ public class McpServerRepository(AppDatabase database)
                 CreatedAt = DateTimeHelpers.ParseUtc(reader.GetString(6)),
                 Url = reader.GetString(7),
                 Headers = JsonSerializer.Deserialize<Dictionary<string, string>>(reader.GetString(8)) ?? [],
+                RequireApproval = reader.GetInt32(9) != 0,
+                SkipReadOnly = reader.GetInt32(10) != 0,
+                DisabledTools = JsonSerializer.Deserialize<List<string>>(reader.GetString(11)) ?? [],
             });
         }
         return results;

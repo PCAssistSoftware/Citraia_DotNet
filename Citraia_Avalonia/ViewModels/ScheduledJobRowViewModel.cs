@@ -26,6 +26,12 @@ public partial class ScheduledJobRowViewModel : ObservableObject
     // naming collision reasoning as McpServerRowViewModel's own comment.
     public Action<bool>? PersistIsEnabled { get; set; }
 
+    /// <summary>Let tools that normally ask permission (MCP servers) run in this job without asking; otherwise they are refused.</summary>
+    [ObservableProperty]
+    private bool _allowUnattendedTools;
+
+    public Action<bool>? PersistAllowUnattendedTools { get; set; }
+
     public ScheduledJobRowViewModel(string id, string name, string cronExpressionText, string prompt, string modelId, string lastRunDisplay, string nextRunDisplay, bool isEnabled)
     {
         Id = id;
@@ -39,4 +45,5 @@ public partial class ScheduledJobRowViewModel : ObservableObject
     }
 
     partial void OnIsEnabledChanged(bool value) => PersistIsEnabled?.Invoke(value);
+    partial void OnAllowUnattendedToolsChanged(bool value) => PersistAllowUnattendedTools?.Invoke(value);
 }

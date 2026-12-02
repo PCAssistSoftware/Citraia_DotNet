@@ -20,6 +20,15 @@ public class FileWriteApprovalStore
         set => _isRunningScheduledJob.Value = value;
     }
 
+    private readonly AsyncLocal<bool> _jobAllowsUnattendedTools = new();
+
+    /// <summary>While a scheduled job runs: whether the job allows tools that normally ask permission to run without asking.</summary>
+    public bool JobAllowsUnattendedTools
+    {
+        get => _jobAllowsUnattendedTools.Value;
+        set => _jobAllowsUnattendedTools.Value = value;
+    }
+
     public bool IsPreApproved(string folderPath) => IsRunningScheduledJob || _approvedFolders.Contains(folderPath);
 
     public void ApproveFolderForSession(string folderPath) => _approvedFolders.Add(folderPath);

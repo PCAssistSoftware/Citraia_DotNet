@@ -71,13 +71,13 @@
                     @if (tools.Count > 0)
                     {
                         <details class="tool-choice">
-                            <summary>Choose tools (@(tools.Count - tools.Count(t => server.DisabledTools.Contains(t.Name))) of @tools.Count on)</summary>
+                            <summary>Choose tools (@(tools.Count(t => !server.DisabledTools.Contains(t.Name) && !t.HiddenByOwnSearch)) of @tools.Count on)</summary>
                             @foreach (var tool in tools)
                             {
                                 <label class="tool-row" title="@tool.Description">
-                                    <input type="checkbox" checked="@(!server.DisabledTools.Contains(tool.Name))" @onchange="e => SetToolEnabled(server, tool.Name, (bool)e.Value!)" />
+                                    <input type="checkbox" checked="@(!server.DisabledTools.Contains(tool.Name) && !tool.HiddenByOwnSearch)" disabled="@tool.HiddenByOwnSearch" @onchange="e => SetToolEnabled(server, tool.Name, (bool)e.Value!)" />
                                     <span class="tool-name">@tool.Name@(tool.ReadOnly ? " (read-only)" : "")</span>
-                                    <span class="tool-description">@FirstLine(tool.Description)</span>
+                                    <span class="tool-description">@(tool.HiddenByOwnSearch ? "Not offered while this app's own web search is on (Settings > Modules)" : FirstLine(tool.Description))</span>
                                 </label>
                             }
                         </details>

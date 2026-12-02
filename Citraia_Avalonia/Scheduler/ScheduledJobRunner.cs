@@ -156,6 +156,7 @@ public class ScheduledJobRunner(
         var notes = new List<string>();  // saved as their own messages, after the reply
         if (choice.Note.Length > 0) notes.Add(choice.Note);
         approvalStore.IsRunningScheduledJob = true;
+        approvalStore.JobAllowsUnattendedTools = job.AllowUnattendedTools;
         try
         {
             try
@@ -296,6 +297,7 @@ public class ScheduledJobRunner(
         finally
         {
             approvalStore.IsRunningScheduledJob = false;
+            approvalStore.JobAllowsUnattendedTools = false;
         }
 
         if (string.IsNullOrWhiteSpace(replyText))

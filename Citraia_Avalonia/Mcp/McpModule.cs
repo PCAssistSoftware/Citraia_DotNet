@@ -3,7 +3,12 @@ using Microsoft.Extensions.AI;
 using ModelContextProtocol.Client;
 using CitraiaAvalonia.Configuration;
 using CitraiaAvalonia.Modules;
+using CitraiaAvalonia.Modules.FileSystem;
+using CitraiaAvalonia.Views;
+using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Threading;
 using Microsoft.Extensions.Logging;
+using System.Text.Json;
 
 namespace CitraiaAvalonia.Mcp;
 
@@ -24,7 +29,7 @@ namespace CitraiaAvalonia.Mcp;
 /// adding/enabling a server in Settings takes effect live: the
 /// module reconnects and picks up the new server list without an app restart.
 /// </summary>
-public class McpModule(AppSettings settings, McpServerRepository repository, ILogger<McpModule> logger, ILoggerFactory loggerFactory) : IAssistantModule
+public class McpModule(AppSettings settings, McpServerRepository repository, ILogger<McpModule> logger, ILoggerFactory loggerFactory, FileWriteApprovalStore approvalStore) : IAssistantModule
 {
     private readonly ModuleSettings _moduleSettings = settings.Modules;
 
@@ -36,7 +41,18 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
     private readonly List<McpClient> _connectedClients = [];
     private readonly List<int?> _connectedProcessIds = [];
     private readonly List<ProcessJob?> _connectedJobs = [];
-    private readonly List<AITool> _tools = [];
+    private readonly List<McpToolEntry> _tools = [];
+
+    // Tools the user allowed "for this session" (server id + tool name).
+    private readonly HashSet<string> _allowedThisSession = [];
+
+    private sealed record McpToolEntry(string ServerId, string ServerName, McpClientTool Tool);
+
+    /// <summary>What a screen needs to list one connected tool.</summary>
+    public sealed record McpToolInfo(string Name, string Description, bool ReadOnly, bool HiddenByOwnSearch);
+
+    /// <summary>The tool Lemonade offers for searching the web, which does the same job as this app's own web search.</summary>
+    public const string LemonadeSearchTool = "lemonade_web_search";
 
     public string Name => "MCP servers";
     public string ConfigKey => "Mcp";
@@ -72,7 +88,7 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
                     _connectedClients.Add(httpClient);
                     _connectedProcessIds.Add(null);
                     _connectedJobs.Add(null);
-                    _tools.AddRange(await httpClient.ListToolsAsync(cancellationToken: cancellationToken));
+                    _tools.AddRange((await httpClient.ListToolsAsync(cancellationToken: cancellationToken)).Select(t => new McpToolEntry(serverConfig.Id, serverConfig.Name, t)));
                     continue;
                 }
 
@@ -129,7 +145,7 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
                 _connectedJobs.Add(job);
 
                 var serverTools = await client.ListToolsAsync(cancellationToken: cancellationToken);
-                _tools.AddRange(serverTools);
+                _tools.AddRange(serverTools.Select(t => new McpToolEntry(serverConfig.Id, serverConfig.Name, t)));
             }
             catch (Exception ex)
             {
@@ -220,7 +236,87 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
         _tools.Clear();
     }
 
-    public IEnumerable<AITool> GetTools() => _tools;
+    /// <summary>
+    /// The tools of every connected server, except those switched off. The settings are read here (not when the
+    /// server connected), so a switch in Settings applies from the next message without reconnecting anything.
+    /// </summary>
+    public IEnumerable<AITool> GetTools()
+    {
+        var servers = repository.ListServers().ToDictionary(s => s.Id);
+        foreach (var entry in _tools)
+        {
+            if (!servers.TryGetValue(entry.ServerId, out var config) || config.DisabledTools.Contains(entry.Tool.Name)) continue;
+            if (IsHiddenByOwnSearch(entry.Tool.Name)) continue;
+            yield return new AskingFunction(entry.Tool, entry.ServerId, entry.ServerName, this);
+        }
+    }
+
+    /// <summary>The tools a connected server offers, switched off or not, for the Settings screen.</summary>
+    public List<McpToolInfo> ListTools(string serverId) =>
+        _tools.Where(e => e.ServerId == serverId)
+            .Select(e => new McpToolInfo(e.Tool.Name, e.Tool.Description ?? "", IsReadOnly(e.Tool), IsHiddenByOwnSearch(e.Tool.Name)))
+            .ToList();
+
+    /// <summary>Lemonade's web search is not offered while this app's own web search is on: two tools for one job only confuse the model.</summary>
+    private bool IsHiddenByOwnSearch(string toolName) =>
+        toolName == LemonadeSearchTool && _moduleSettings.Enabled.GetValueOrDefault("WebSearch", false);
+
+    private static bool IsReadOnly(McpClientTool tool) => tool.ProtocolTool.Annotations?.ReadOnlyHint == true;
+
+    /// <summary>
+    /// A server's tool that asks first. An MCP tool can send an email or delete a model, and a model can be tricked
+    /// into calling one by text in a web page, so each run is confirmed unless the server is set to run freely, or
+    /// the tool is read-only and the server is set to allow those. A scheduled job runs unattended, so nothing can be
+    /// asked: its tools are refused unless the job says it accepts that.
+    /// </summary>
+    private sealed class AskingFunction(McpClientTool inner, string serverId, string serverName, McpModule owner) : DelegatingAIFunction(inner)
+    {
+        protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
+        {
+            var refusal = await owner.RefusalAsync(inner, serverId, serverName, arguments, cancellationToken);
+            if (refusal is not null) return refusal;
+            return await base.InvokeCoreAsync(arguments, cancellationToken);
+        }
+    }
+
+    /// <summary>Null when the tool may run, else what to tell the model.</summary>
+    private async Task<string?> RefusalAsync(McpClientTool tool, string serverId, string serverName, AIFunctionArguments arguments, CancellationToken cancellationToken)
+    {
+        var config = repository.ListServers().FirstOrDefault(s => s.Id == serverId);
+        if (config is null || !config.RequireApproval) return null;
+        if (config.SkipReadOnly && IsReadOnly(tool)) return null;
+        if (approvalStore.IsRunningScheduledJob)
+        {
+            // Nobody is there to answer: refused, unless the job says it accepts that.
+            return approvalStore.JobAllowsUnattendedTools
+                ? null
+                : "This tool needs permission, and nobody is there to give it in a scheduled run, so it was not run. " +
+                  "The job's switch for letting tools that normally ask permission run without asking is off.";
+        }
+        var key = $"{serverId}|{tool.Name}";
+        lock (_allowedThisSession) { if (_allowedThisSession.Contains(key)) return null; }
+
+        var preview = arguments.Count == 0
+            ? "(no arguments)"
+            : JsonSerializer.Serialize(arguments.ToDictionary(a => a.Key, a => a.Value), new JsonSerializerOptions { WriteIndented = true });
+        if (preview.Length > 2000) preview = preview[..2000] + "\n[... shortened]";
+        var answer = await AskAsync($"{serverName}: {tool.Name}", preview, $"run the tool '{tool.Name}' from the MCP server '{serverName}'", cancellationToken);
+        if (answer == FileWriteApprovalDialog.ApprovalResult.AllowForSession) lock (_allowedThisSession) { _allowedThisSession.Add(key); }
+        return answer == FileWriteApprovalDialog.ApprovalResult.Deny ? "The user declined to run this tool, so it was not run." : null;
+    }
+
+    /// <summary>The same Deny / Allow once / Allow for this session dialog as a file write. Stopping the reply closes it as Deny.</summary>
+    private static Task<FileWriteApprovalDialog.ApprovalResult> AskAsync(string subject, string preview, string actionLabel, CancellationToken cancellationToken) =>
+        Dispatcher.UIThread.InvokeAsync(async () =>
+        {
+            var dialog = new FileWriteApprovalDialog(subject, preview, actionLabel) { Title = "Confirm tool run" };
+            if (Avalonia.Application.Current?.ApplicationLifetime is not IClassicDesktopStyleApplicationLifetime { MainWindow: { } owner })
+            {
+                return FileWriteApprovalDialog.ApprovalResult.Deny;
+            }
+            using var registration = cancellationToken.Register(() => Dispatcher.UIThread.Post(() => dialog.Close(FileWriteApprovalDialog.ApprovalResult.Deny)));
+            return await dialog.ShowDialog<FileWriteApprovalDialog.ApprovalResult>(owner);
+        });
 
     /// <summary>
     /// Wraps a real ILoggerFactory just to intercept ModelContextProtocol's

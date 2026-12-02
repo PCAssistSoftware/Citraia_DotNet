@@ -253,6 +253,11 @@ public class AppDatabase
         // A server reached at a web address (Lemonade's own MCP gateway, for one) has a Url and no Command.
         AddColumnIfMissing(connection, "McpServers", "Url", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfMissing(connection, "McpServers", "HeadersJson", "TEXT NOT NULL DEFAULT '{}'");
+        // Asking before a server's tools run (on for every server, new and old), the read-only exception, and
+        // tools switched off one by one (a JSON list of the server's own tool names).
+        AddColumnIfMissing(connection, "McpServers", "RequireApproval", "INTEGER NOT NULL DEFAULT 1");
+        AddColumnIfMissing(connection, "McpServers", "SkipReadOnly", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(connection, "McpServers", "DisabledToolsJson", "TEXT NOT NULL DEFAULT '[]'");
 
         Exec(connection, """
             CREATE TABLE IF NOT EXISTS ScheduledJobs (
@@ -271,6 +276,8 @@ public class AppDatabase
         // How the last run ended ("ok", "failed", "timed out", "cut short") and how long it took, in seconds.
         AddColumnIfMissing(connection, "ScheduledJobs", "LastStatus", "TEXT NULL");
         AddColumnIfMissing(connection, "ScheduledJobs", "LastDurationSeconds", "REAL NULL");
+        // Tools that normally ask permission (MCP servers) cannot ask when nobody is there: a job refuses them unless this is on.
+        AddColumnIfMissing(connection, "ScheduledJobs", "AllowUnattendedTools", "INTEGER NOT NULL DEFAULT 0");
 
         // The embedding model that built a knowledge base's vectors, and how many numbers each vector has, so a later
         // change of embedding model is noticed instead of silently ruining its search. Null for knowledge bases built

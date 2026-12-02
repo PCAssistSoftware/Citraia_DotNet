@@ -46,7 +46,10 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
     private sealed record McpToolEntry(string ServerId, string ServerName, McpClientTool Tool);
 
     /// <summary>What a screen needs to list one connected tool.</summary>
-    public sealed record McpToolInfo(string Name, string Description, bool ReadOnly);
+    public sealed record McpToolInfo(string Name, string Description, bool ReadOnly, bool HiddenByOwnSearch);
+
+    /// <summary>The tool Lemonade offers for searching the web, which does the same job as this app's own web search.</summary>
+    public const string LemonadeSearchTool = "lemonade_web_search";
 
     public string Name => "MCP servers";
     public string ConfigKey => "Mcp";
@@ -240,6 +243,7 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
         foreach (var entry in _tools)
         {
             if (!servers.TryGetValue(entry.ServerId, out var config) || config.DisabledTools.Contains(entry.Tool.Name)) continue;
+            if (IsHiddenByOwnSearch(entry.Tool.Name)) continue;
             yield return new AskingFunction(entry.Tool, entry.ServerId, entry.ServerName, this);
         }
     }
@@ -247,8 +251,12 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
     /// <summary>The tools a connected server offers, switched off or not, for the Settings screen.</summary>
     public List<McpToolInfo> ListTools(string serverId) =>
         _tools.Where(e => e.ServerId == serverId)
-            .Select(e => new McpToolInfo(e.Tool.Name, e.Tool.Description ?? "", IsReadOnly(e.Tool)))
+            .Select(e => new McpToolInfo(e.Tool.Name, e.Tool.Description ?? "", IsReadOnly(e.Tool), IsHiddenByOwnSearch(e.Tool.Name)))
             .ToList();
+
+    /// <summary>Lemonade's web search is not offered while this app's own web search is on: two tools for one job only confuse the model.</summary>
+    private bool IsHiddenByOwnSearch(string toolName) =>
+        toolName == LemonadeSearchTool && _moduleSettings.Enabled.GetValueOrDefault("WebSearch", false);
 
     private static bool IsReadOnly(McpClientTool tool) => tool.ProtocolTool.Annotations?.ReadOnlyHint == true;
 
@@ -262,22 +270,28 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
     {
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
         {
-            if (!await owner.IsAllowedAsync(inner, serverId, serverName, arguments, cancellationToken))
-            {
-                return "The user declined to run this tool, so it was not run.";
-            }
+            var refusal = await owner.RefusalAsync(inner, serverId, serverName, arguments, cancellationToken);
+            if (refusal is not null) return refusal;
             return await base.InvokeCoreAsync(arguments, cancellationToken);
         }
     }
 
-    private async Task<bool> IsAllowedAsync(McpClientTool tool, string serverId, string serverName, AIFunctionArguments arguments, CancellationToken cancellationToken)
+    /// <summary>Null when the tool may run, else what to tell the model.</summary>
+    private async Task<string?> RefusalAsync(McpClientTool tool, string serverId, string serverName, AIFunctionArguments arguments, CancellationToken cancellationToken)
     {
         var config = repository.ListServers().FirstOrDefault(s => s.Id == serverId);
-        if (config is null || !config.RequireApproval) return true;
-        if (config.SkipReadOnly && IsReadOnly(tool)) return true;
-        if (approvalStore.IsRunningScheduledJob) return true;
+        if (config is null || !config.RequireApproval) return null;
+        if (config.SkipReadOnly && IsReadOnly(tool)) return null;
+        if (approvalStore.IsRunningScheduledJob)
+        {
+            // Nobody is there to answer: refused, unless the job says it accepts that.
+            return approvalStore.JobAllowsUnattendedTools
+                ? null
+                : "This tool needs permission, and nobody is there to give it in a scheduled run, so it was not run. " +
+                  "The job's switch for letting tools that normally ask permission run without asking is off.";
+        }
         var key = $"{serverId}|{tool.Name}";
-        lock (_allowedThisSession) { if (_allowedThisSession.Contains(key)) return true; }
+        lock (_allowedThisSession) { if (_allowedThisSession.Contains(key)) return null; }
 
         var preview = arguments.Count == 0
             ? "(no arguments)"
@@ -285,7 +299,7 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
         if (preview.Length > 2000) preview = preview[..2000] + "\n[... shortened]";
         var answer = await approvalGate.RequestApprovalAsync($"{serverName}: {tool.Name}", preview, $"run the tool '{tool.Name}' from the MCP server '{serverName}'", cancellationToken);
         if (answer == ApprovalResult.AllowForSession) lock (_allowedThisSession) { _allowedThisSession.Add(key); }
-        return answer != ApprovalResult.Deny;
+        return answer == ApprovalResult.Deny ? "The user declined to run this tool, so it was not run." : null;
     }
 
     /// <summary>
