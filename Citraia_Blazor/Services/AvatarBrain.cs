@@ -11,7 +11,7 @@ namespace CitraiaBlazor.Services;
 /// chat model is loaded or nothing has happened for a while. A reply that finishes makes it happy for a moment, one
 /// that fails makes it annoyed. Only calls <c>send</c>, so it has no idea about the screen.
 /// </summary>
-public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
+public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null, IdleSince? idle = null)
 {
     public const double SleepAfterSeconds = 300;   // nothing happening for this long: the cat goes to sleep
     public const double ListenSeconds = 4;         // after the last key press, back to idle
@@ -19,10 +19,18 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
     public const double TalkAfterSeconds = 2.5;    // the mouth keeps going this long after the reply arrived
     public const int TextSpeed = 45;               // characters per second the mouth follows
 
-    private static readonly Stopwatch Uptime = Stopwatch.StartNew();
-    private readonly Func<double> _clock = clock ?? (() => Uptime.Elapsed.TotalSeconds);
+    // CITRAIA_AVATAR_SLEEP_SECONDS shortens the delay for one run (a test hook, like the app's other CITRAIA_ ones).
+    private static readonly double SleepAfter =
+        double.TryParse(Environment.GetEnvironmentVariable("CITRAIA_AVATAR_SLEEP_SECONDS"), out var seconds) && seconds > 0
+            ? seconds : SleepAfterSeconds;
+
+    // Wall-clock seconds, so time the computer spent asleep counts as quiet time.
+    private static double WallClock() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() / 1000.0;
+    private readonly Func<double> _clock = clock ?? WallClock;
+    // When anything last happened. The real app shares one for every page, so a page that reloads (the connection
+    // dropped overnight, say) knows how long the app has really been quiet instead of starting awake again.
+    private readonly IdleSince _idle = idle ?? (clock is null ? IdleSince.App : new IdleSince());
     private readonly StringBuilder _text = new();  // reply text not yet passed to the page
-    private double _lastActivity = (clock ?? (() => Uptime.Elapsed.TotalSeconds))();
     private double _listeningUntil;
     private double _moodUntil;
     private double _stopTalkAt;
@@ -70,7 +78,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
 
     public void Typing()
     {
-        _lastActivity = _clock();
+        Touch();
         if (Busy || !ModelReady) return;
         _listeningUntil = _clock() + ListenSeconds;
         SetState("listening");
@@ -79,7 +87,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
     public void TurnStarted()
     {
         Busy = true;
-        _lastActivity = _clock();
+        Touch();
         _text.Clear();
         _stopTalkAt = 0;
         send(new { type = "textStop" });
@@ -106,7 +114,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
     public void TurnFinished(bool ok)
     {
         Busy = false;
-        _lastActivity = _clock();
+        Touch();
         Flush();
         if (ok)
         {
@@ -126,7 +134,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
     public void TurnStopped()
     {
         Busy = false;
-        _lastActivity = _clock();
+        Touch();
         _text.Clear();
         send(new { type = "textStop" });
         SetState("idle");
@@ -171,7 +179,13 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
         send(new { type = "mood", value = Mood });
     }
 
-    private bool Sleepy() => _clock() - _lastActivity >= SleepAfterSeconds;
+    private void Touch() => _idle.At = _clock();
+
+    private bool Sleepy()
+    {
+        _idle.At ??= _clock();  // a brand-new app: its quiet time starts now
+        return _clock() - _idle.At.Value >= SleepAfter;
+    }
 
     private void SetState(string state)
     {
@@ -186,4 +200,11 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null)
         Mood = mood;
         send(new { type = "mood", value = mood });
     }
+}
+
+/// <summary>When anything last happened (a key, a reply), shared by every page of the running app.</summary>
+public sealed class IdleSince
+{
+    public static readonly IdleSince App = new();
+    public double? At { get; set; }
 }
