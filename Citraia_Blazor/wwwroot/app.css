@@ -352,3 +352,18 @@ h1:focus {
     font-weight: 600;
     background: var(--code-bg);
 }
+
+/* The logo and the name: a lemon, then "Citr" + "ai" + "a" with the "ai" in yellow (a deeper gold on the light theme,
+   where the bright yellow would be hard to read). Hidden in the header when the chat list and stats panel become
+   drawers, because the header needs the room. */
+.lr-brand { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.lr-brand svg { flex: none; }
+.lr-brand-name { font-weight: 700; font-size: 1.3em; letter-spacing: 0.2px; line-height: 1; }
+.lr-ai { color: #d19b00; }
+:root[data-theme="dark"] .lr-ai { color: #f2c400; }
+@media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .lr-ai { color: #f2c400; }
+}
+@media (max-width: 1100px) {
+    .header-row .lr-brand { display: none; }
+}

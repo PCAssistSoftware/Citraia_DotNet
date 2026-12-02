@@ -330,6 +330,9 @@
                      rows' own ComboBoxItem containers are disabled/non-
                      hit-testable via the Style below - clicking one is a
                      no-op, it can never become the actual selection. -->
+                <!-- The logo and name, then the model dropdown, share the first column. -->
+                <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
+                    <ctl:BrandMark Margin="2,0,4,0" />
                 <ComboBox Grid.Column="0"
                           ItemsSource="{Binding GroupedAvailableModels}"
                           SelectedItem="{Binding SelectedModelRow}"
@@ -351,6 +354,7 @@
                         </DataTemplate>
                     </ComboBox.ItemTemplate>
                 </ComboBox>
+                </StackPanel>
                 <!-- Model details dialog (capabilities/context
                      window/size/backend, plus real runtime launch arguments
                      if this model is actually loaded right now). Greyed out

@@ -158,6 +158,7 @@
     <div class="chat-container">
         <div class="header-row">
             <button class="icon-btn drawer-toggle nav-toggle" title="Chats" @onclick="ToggleSidebar"><Icon Name="menu" Size="18" /></button>
+            <Brand Size="26" />
             <select @bind="_selectedModel" @bind:after="OnModelChanged" disabled="@(_isLoadingModel || _isBusy)">
                 @foreach (var group in GroupedModels)
                 {

@@ -1,0 +1,42 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="CitraiaAvalonia.Controls.BrandMark">
+    <!-- The Citraia logo and name: a lemon with a face, then "Citr" + "ai" + "a" with the "ai" in yellow (as on the website).
+         The lemon is drawn from the same path data as the website's logo on a 64 x 64 grid. The yellow is a deeper gold on the
+         light theme, where the bright yellow would be hard to read. -->
+    <UserControl.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.ThemeDictionaries>
+                <ResourceDictionary x:Key="Light">
+                    <SolidColorBrush x:Key="BrandAi">#D19B00</SolidColorBrush>
+                </ResourceDictionary>
+                <ResourceDictionary x:Key="Dark">
+                    <SolidColorBrush x:Key="BrandAi">#F2C400</SolidColorBrush>
+                </ResourceDictionary>
+            </ResourceDictionary.ThemeDictionaries>
+        </ResourceDictionary>
+    </UserControl.Resources>
+    <StackPanel Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+        <Viewbox Width="26" Height="26">
+            <Canvas Width="64" Height="64">
+                <Path Data="M33 13 C35 7 40 4 44 4" Stroke="#8A5A2B" StrokeThickness="3" StrokeLineCap="Round" />
+                <Path Data="M35 10 C40 2 52 2 56 6 C50 12 42 14 35 10 Z" Fill="#4CAF3F" />
+                <Path Data="M32 9 C29 9 27.5 11 27.5 13.5 C16 16.5 9 25.5 9 36.5 C9 48.5 19 59 32 59 C45 59 55 48.5 55 36.5 C55 25.5 48 16.5 36.5 13.5 C36.5 11 35 9 32 9 Z"
+                      Fill="#F2C400" Stroke="#B98A00" StrokeThickness="2.4" />
+                <Ellipse Canvas.Left="17" Canvas.Top="22" Width="10" Height="6" Fill="#FFF6B8" Opacity="0.75">
+                    <Ellipse.RenderTransform>
+                        <RotateTransform Angle="-30" />
+                    </Ellipse.RenderTransform>
+                </Ellipse>
+                <Ellipse Canvas.Left="18.5" Canvas.Top="28" Width="12" Height="12" Fill="White" />
+                <Ellipse Canvas.Left="33.5" Canvas.Top="28" Width="12" Height="12" Fill="White" />
+                <Ellipse Canvas.Left="22.5" Canvas.Top="32" Width="6" Height="6" Fill="#1B1600" />
+                <Ellipse Canvas.Left="37.5" Canvas.Top="32" Width="6" Height="6" Fill="#1B1600" />
+                <Path Data="M23 45 Q32 53 41 45" Stroke="#1B1600" StrokeThickness="3" StrokeLineCap="Round" />
+            </Canvas>
+        </Viewbox>
+        <TextBlock FontWeight="Bold" FontSize="17" VerticalAlignment="Center">
+            <Run Text="Citr" /><Run Text="ai" Foreground="{DynamicResource BrandAi}" /><Run Text="a" />
+        </TextBlock>
+    </StackPanel>
+</UserControl>
