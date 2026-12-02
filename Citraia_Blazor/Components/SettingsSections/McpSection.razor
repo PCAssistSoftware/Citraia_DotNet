@@ -18,8 +18,9 @@
         <strong>Lemonade's own tools</strong>
         <p>
             The Lemonade server you are connected to offers tools of its own: speech to text (Whisper), picture
-            drawing and asking its other models. One click adds them. Some of them load other models, which can
-            swap the one that is loaded, and they run without asking first.
+            drawing and asking its other models, plus model management. One click adds them. Some of them load other
+            models, which can swap the one that is loaded. They ask before running, except the ones that only read
+            (health, lists, search). You can switch off single tools under the server below.
         </p>
         <button class="btn-primary" @onclick="AddLemonadeTools" disabled="@_servers.Any(s => string.Equals(s.Name, LemonadeGateway.ServerName, StringComparison.OrdinalIgnoreCase))">Add Lemonade's tools</button>
     </div>
@@ -55,6 +56,33 @@
                 </label>
                 <span class="server-command">@(string.IsNullOrEmpty(server.Url) ? $"{server.Command} {string.Join(" ", server.Arguments)}" : server.Url)</span>
                 <button class="server-delete" @onclick="() => DeleteServer(server.Id)">Delete</button>
+                <div class="server-options">
+                    <label>
+                        <input type="checkbox" checked="@server.RequireApproval" @onchange="e => SetRequireApproval(server, (bool)e.Value!)" />
+                        Ask me before running its tools
+                    </label>
+                    <label>
+                        <input type="checkbox" checked="@server.SkipReadOnly" disabled="@(!server.RequireApproval)" @onchange="e => SetSkipReadOnly(server, (bool)e.Value!)" />
+                        ...but not for tools it marks as read-only (they change nothing)
+                    </label>
+                    @{
+                        var tools = McpTools?.ListTools(server.Id) ?? [];
+                    }
+                    @if (tools.Count > 0)
+                    {
+                        <details class="tool-choice">
+                            <summary>Choose tools (@(tools.Count - tools.Count(t => server.DisabledTools.Contains(t.Name))) of @tools.Count on)</summary>
+                            @foreach (var tool in tools)
+                            {
+                                <label class="tool-row" title="@tool.Description">
+                                    <input type="checkbox" checked="@(!server.DisabledTools.Contains(tool.Name))" @onchange="e => SetToolEnabled(server, tool.Name, (bool)e.Value!)" />
+                                    <span class="tool-name">@tool.Name@(tool.ReadOnly ? " (read-only)" : "")</span>
+                                    <span class="tool-description">@FirstLine(tool.Description)</span>
+                                </label>
+                            }
+                        </details>
+                    }
+                </div>
             </div>
         }
     </div>
@@ -75,6 +103,34 @@
     private string _newArguments = "";
     private string _newEnvironmentVariables = "";
     private string _statusText = "";
+
+    // The module itself, for the list of tools a connected server offers.
+    private McpModule? McpTools => ModuleRegistry.AllModules.OfType<McpModule>().FirstOrDefault();
+
+    private static string FirstLine(string text)
+    {
+        var line = text.Split((char)10, 2)[0].Trim();
+        return line.Length > 140 ? line[..140] + "..." : line;
+    }
+
+    private void SetRequireApproval(McpServerConfig server, bool require)
+    {
+        Repository.SetRequireApproval(server.Id, require);
+        RefreshServers();
+    }
+
+    private void SetSkipReadOnly(McpServerConfig server, bool skip)
+    {
+        Repository.SetSkipReadOnly(server.Id, skip);
+        RefreshServers();
+    }
+
+    // Applies from the next message: McpModule.GetTools reads the list each time, so nothing reconnects.
+    private void SetToolEnabled(McpServerConfig server, string tool, bool enabled)
+    {
+        Repository.SetToolEnabled(server.Id, tool, enabled);
+        RefreshServers();
+    }
 
     protected override void OnInitialized()
     {
@@ -152,7 +208,7 @@
             return;
         }
 
-        Repository.CreateHttpServer(LemonadeGateway.ServerName, url, headers);
+        Repository.CreateHttpServer(LemonadeGateway.ServerName, url, headers, skipReadOnly: true);
         RefreshServers();
         await ModuleRegistry.ReconcileEnabledModulesAsync(CancellationToken.None);
         _statusText = "Added Lemonade's tools and connected.";

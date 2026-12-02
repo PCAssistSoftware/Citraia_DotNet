@@ -253,6 +253,11 @@ public class AppDatabase
         // A server reached at a web address (Lemonade's own MCP gateway, for one) has a Url and no Command.
         AddColumnIfMissing(connection, "McpServers", "Url", "TEXT NOT NULL DEFAULT ''");
         AddColumnIfMissing(connection, "McpServers", "HeadersJson", "TEXT NOT NULL DEFAULT '{}'");
+        // Asking before a server's tools run (on for every server, new and old), the read-only exception, and
+        // tools switched off one by one (a JSON list of the server's own tool names).
+        AddColumnIfMissing(connection, "McpServers", "RequireApproval", "INTEGER NOT NULL DEFAULT 1");
+        AddColumnIfMissing(connection, "McpServers", "SkipReadOnly", "INTEGER NOT NULL DEFAULT 0");
+        AddColumnIfMissing(connection, "McpServers", "DisabledToolsJson", "TEXT NOT NULL DEFAULT '[]'");
 
         Exec(connection, """
             CREATE TABLE IF NOT EXISTS ScheduledJobs (

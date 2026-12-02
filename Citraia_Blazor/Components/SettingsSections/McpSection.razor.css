@@ -141,3 +141,58 @@
 .server-name {
     font-size: 1rem;
 }
+
+/* ---- per-server choices: asking, read-only tools, single tools ---- */
+.server-row {
+    flex-wrap: wrap;
+}
+
+.server-options {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    font-size: 0.85rem;
+    color: var(--text-muted);
+}
+
+.server-options label {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+}
+
+.tool-choice summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.tool-row {
+    padding: 0.15rem 0 0.15rem 0.5rem;
+}
+
+.tool-name {
+    font-family: Consolas, monospace;
+    color: var(--text);
+}
+
+.tool-description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+}
+
+.server-options {
+    min-width: 0;
+    overflow: hidden;
+}
+
+.tool-name {
+    flex: none;
+    white-space: nowrap;
+}
+
+.tool-description {
+    flex: 1;
+}

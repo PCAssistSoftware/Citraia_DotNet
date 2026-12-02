@@ -33,9 +33,11 @@ public class FileWriteApprovalGate
     /// <summary>Fires when a new approval request needs to be shown, and again with null once it's resolved - a subscribing component's own StateHasChanged should follow this directly.</summary>
     public event Action<FileWriteApprovalRequest?>? OnPendingRequestChanged;
 
-    public Task<ApprovalResult> RequestApprovalAsync(string filePath, string preview, string actionLabel = "write a file")
+    public Task<ApprovalResult> RequestApprovalAsync(string filePath, string preview, string actionLabel = "write a file", CancellationToken cancellationToken = default)
     {
         var request = new FileWriteApprovalRequest(filePath, actionLabel, preview);
+        // Stopping the reply while a question is open answers it with Deny, which also takes the overlay away.
+        cancellationToken.Register(() => request.Completion.TrySetResult(ApprovalResult.Deny));
         OnPendingRequestChanged?.Invoke(request);
 
         // Clears the pending request the moment it's resolved, regardless
