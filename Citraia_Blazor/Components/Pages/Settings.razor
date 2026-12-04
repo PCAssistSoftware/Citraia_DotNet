@@ -46,7 +46,7 @@
                         <p class="settings-warning">@chatModelWarning</p>
                     }
                     <label>Default embedding model<input @bind="_edited.Lemonade.EmbeddingModel" /></label>
-                    <label>API key (requires restart)<input @bind="_edited.Lemonade.ApiKey" type="password" /></label>
+                    <label>API key (requires restart)<SecretInput @bind-Value="_edited.Lemonade.ApiKey" /></label>
                     <a href="/logs" class="module-manage-link">View live Lemonade logs &rarr;</a>
                 </section>
             }
@@ -161,11 +161,11 @@
                         </select>
                     </label>
                     <label>SearXNG base URL<input @bind="_edited.WebSearch.SearXngBaseUrl" /></label>
-                    <label>Jina API key (optional - Reader works without one at a lower rate, Search requires one)<input @bind="_edited.WebSearch.JinaApiKey" type="password" /></label>
-                    <label>Tavily API key<input @bind="_edited.WebSearch.TavilyApiKey" type="password" /></label>
+                    <label>Jina API key (optional - Reader works without one at a lower rate, Search requires one)<SecretInput @bind-Value="_edited.WebSearch.JinaApiKey" /></label>
+                    <label>Tavily API key<SecretInput @bind-Value="_edited.WebSearch.TavilyApiKey" /></label>
                     <label>
                         Firecrawl API key - also enables the crawl_website tool (multi-page site crawl), regardless of which Engine is selected above
-                        <input @bind="_edited.WebSearch.FirecrawlApiKey" type="password" />
+                        <SecretInput @bind-Value="_edited.WebSearch.FirecrawlApiKey" />
                     </label>
                 </section>
             }

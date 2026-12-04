@@ -5,6 +5,7 @@
         xmlns:avdc="using:Avalonia.Data.Converters"
         xmlns:conv="using:CitraiaAvalonia.Converters"
         xmlns:sys="using:System"
+        xmlns:ctl="using:CitraiaAvalonia.Controls"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         mc:Ignorable="d" d:DesignWidth="960" d:DesignHeight="680"
@@ -62,7 +63,7 @@
                         <TextBlock Text="Embedding model" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <TextBox Text="{Binding LemonadeEmbeddingModel}" Margin="0,0,0,8" />
                         <TextBlock Text="API key (optional)" Foreground="{DynamicResource TextMuted}" FontSize="12" />
-                        <TextBox Text="{Binding LemonadeApiKey}" PasswordChar="•" Margin="0,0,0,8" />
+                        <ctl:SecretTextBox Text="{Binding LemonadeApiKey}" Margin="0,0,0,8" />
                     </StackPanel>
 
                     <StackPanel Spacing="4" IsVisible="{Binding SelectedSection, Converter={x:Static conv:SectionVisibilityConverter.Instance}, ConverterParameter='Web search'}">
@@ -85,14 +86,14 @@
                         <TextBox Text="{Binding SearXngBaseUrl}" Margin="0,0,0,8" />
 
                         <TextBlock Text="Jina API key (optional - Reader works without one at a lower rate, Search requires one)" Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
-                        <TextBox Text="{Binding JinaApiKey}" PasswordChar="•" Margin="0,0,0,8" />
+                        <ctl:SecretTextBox Text="{Binding JinaApiKey}" Margin="0,0,0,8" />
 
                         <TextBlock Text="Tavily API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
-                        <TextBox Text="{Binding TavilyApiKey}" PasswordChar="•" Margin="0,0,0,8" />
+                        <ctl:SecretTextBox Text="{Binding TavilyApiKey}" Margin="0,0,0,8" />
 
                         <TextBlock Text="Firecrawl API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <TextBlock Text="Also enables the crawl_website tool (multi-page site crawl), regardless of which Engine is selected above." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" Margin="0,0,0,2" />
-                        <TextBox Text="{Binding FirecrawlApiKey}" PasswordChar="•" Margin="0,0,0,8" />
+                        <ctl:SecretTextBox Text="{Binding FirecrawlApiKey}" Margin="0,0,0,8" />
                     </StackPanel>
 
                     <StackPanel Spacing="4" IsVisible="{Binding SelectedSection, Converter={x:Static conv:SectionVisibilityConverter.Instance}, ConverterParameter='File system access'}">

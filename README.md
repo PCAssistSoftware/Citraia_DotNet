@@ -118,7 +118,7 @@ Settings -> Persona lets the assistant "learn" who it's talking to - a standing 
 
 Every capability beyond the core chat is a self-contained module, independently enabled/disabled in Settings -> Modules. A disabled module's tools are never offered to the model at all. Currently:
 
-- Web search - searches the web via a swappable engine (SearXNG, Jina, Tavily, or Firecrawl)
+- Web search - searches the web via a swappable engine (SearXNG, Jina, Tavily, or Firecrawl); the API key boxes (here and under Lemonade) show dots, with an eye button to see what you typed
 - Web reader - fetches and reads a specific web page's text via the same swappable engine, with real SSRF protection when using direct fetch; also exposes a multi-page site crawl (up to 30 pages, following internal links) when a Firecrawl API key is configured
 - File system access - reads and writes files in specific sandboxed folders only, with an approval dialog before any write
 - Coder - code-aware search/read/edit tools over the same sandboxed folders, with syntax-checked edits
