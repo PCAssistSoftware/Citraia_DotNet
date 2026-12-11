@@ -534,6 +534,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
 
     private async Task OnAvatarTickAsync()
     {
+        _avatar.JobRunning(_runningJobs.Current.Count > 0); // a scheduled job is work too: wake the avatar for it
         _avatar.Tick();
         _avatarTicks++;
         // Every 30 seconds, while no reply is running: is the chosen chat model loaded? With none, the cat sleeps.

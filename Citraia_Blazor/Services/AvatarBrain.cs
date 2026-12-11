@@ -38,6 +38,8 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     public string State { get; private set; } = "idle";
     public string Mood { get; private set; } = "neutral";
     public bool Busy { get; private set; }
+    /// <summary>A scheduled job is running (its work is not a reply on this screen).</summary>
+    public bool JobActive { get; private set; }
     public bool ModelReady { get; private set; } = true;
 
     /// <summary>
@@ -140,11 +142,37 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
         SetState("idle");
     }
 
+    /// <summary>
+    /// A scheduled job is running (or has just ended). Called every fraction of a second by the screen. The work of a
+    /// job never passes through this screen's own replies, so without this the avatar slept through it: it saw no key
+    /// presses and no reply, and a job loads its model only when it starts. While a job runs the avatar is awake and
+    /// thinking, and the job counts as activity so it does not doze off in the middle of one. When the job ends it
+    /// goes back to idle and the quiet time starts again.
+    /// </summary>
+    public void JobRunning(bool running)
+    {
+        if (running)
+        {
+            Touch();
+            if (!JobActive)
+            {
+                JobActive = true;
+                if (!Busy && State is "sleep" or "idle" or "listening") SetState("thinking");
+            }
+        }
+        else if (JobActive)
+        {
+            JobActive = false;
+            Touch();
+            if (!Busy && State == "thinking") SetState("idle");
+        }
+    }
+
     /// <summary>Whether a chat model is loaded: with none, the cat sleeps.</summary>
     public void SetModelReady(bool ready)
     {
         ModelReady = ready;
-        if (Busy) return; // sending a message loads the model; the reply decides the state
+        if (Busy || JobActive) return; // sending a message (or starting a job) loads the model; the work decides the state
         if (!ready) SetState("sleep");
         else if (State == "sleep" && !Sleepy()) SetState("idle");
     }
@@ -162,7 +190,8 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
         }
         if (State == "listening" && now >= _listeningUntil) SetState("idle");
         if (Mood != "neutral" && now >= _moodUntil) SetMood("neutral");
-        if (!Busy && State == "idle" && (!ModelReady || Sleepy())) SetState("sleep");
+        if (JobActive && !Busy && State == "idle") SetState("thinking"); // back from listening or a mood while the job goes on
+        if (!Busy && !JobActive && State == "idle" && (!ModelReady || Sleepy())) SetState("sleep");
     }
 
     public void Flush()

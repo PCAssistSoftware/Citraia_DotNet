@@ -1708,6 +1708,7 @@
         {
             if (_avatar is null) return;
             _avatarTicks++;
+            _avatar.JobRunning(RunningJobs.Current.Count > 0); // a scheduled job is work too: wake the avatar for it
             _avatar.Tick();
             // The page needs a moment to load before it takes messages: then tell it where things stand.
             if (_avatarTicks == 10) _avatar.Resend();
