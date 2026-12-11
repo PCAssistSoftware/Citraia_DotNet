@@ -492,6 +492,9 @@
                                 <TextBlock Text="Automatic continues" Margin="0,4,0,0" />
                                 <NumericUpDown Value="{Binding SchedulerMaxContinuations}" Minimum="0" Maximum="10" Increment="1" FormatString="0" HorizontalAlignment="Left" MinWidth="160" />
                                 <TextBlock Text="When a reply is cut off at the longest reply, the run asks the model to carry on from where it stopped, up to this many times. 0 turns it off. Allowed: 0 to 10. The default is 2." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
+                                <TextBlock Text="Shorten old tool results above (tokens)" Margin="0,4,0,0" />
+                                <NumericUpDown Value="{Binding SchedulerTrimOverTokens}" Minimum="0" Maximum="1000000" Increment="10000" FormatString="0" HorizontalAlignment="Left" MinWidth="160" />
+                                <TextBlock Text="A long run sends the whole conversation to the model every round, which gets slower as pages pile up (minutes of reading before it answers). Once the conversation passes this size, the results of older tool calls are cut down to their first part in what the model is sent; the saved chat keeps them whole. The newest rounds are kept in full, and the model is told to note down what it needs. 0 turns it off; a value under 20,000 counts as 20,000. The default is 80,000." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
                                 <TextBlock Text="Changes are saved with the Save button below and apply from the next run." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
                             </StackPanel>
                         </Border>

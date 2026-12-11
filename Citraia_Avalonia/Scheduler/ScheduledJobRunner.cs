@@ -47,6 +47,13 @@ public class ScheduledJobRunner(
     // System Prompt from Settings.
     private const string SystemPrompt = "You are a helpful local AI assistant running on the user's own machine.";
 
+    // Added to the system prompt while old tool results are being shortened (Settings > Scheduler), so the model
+    // writes down what it needs as it goes instead of relying on a page it read an hour ago.
+    private const string TrimmingNote =
+        "A long run shortens the results of older tool calls to keep things fast, so as you go, write down in your own words " +
+        "(in a short note before your next tool call, or in your plan steps) any facts you will need later: names, dates, " +
+        "numbers, links. If a result you need has been shortened, run the tool again.";
+
     /// <summary>Asks Lemonade which models it has and which are loaded, to settle the model for a job that has none of its own. If Lemonade cannot be asked, nothing changes: the run goes ahead as before and reports its own error.</summary>
     private async Task<JobModelChoice> ChooseModelAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
@@ -81,7 +88,9 @@ public class ScheduledJobRunner(
 
         var limits = settings.Scheduler;
         var maxToolRounds = limits.MaxToolRounds;
-        var chatClient = chatClientFactory.CreateChatClient(maxToolRounds);
+        var trimOverTokens = HistoryTrimmer.NormaliseLimit(limits.TrimOverTokens);
+        var trims = new List<TrimReport>();
+        var chatClient = chatClientFactory.CreateChatClient(maxToolRounds, trimOverTokens, trim => { lock (trims) trims.Add(trim); });
         var stopwatch = Stopwatch.StartNew();
         var usage = TurnUsage.Begin(); // collects what the whole run cost (every model request and tool call), saved with the reply for the usage screen
 
@@ -112,6 +121,7 @@ public class ScheduledJobRunner(
         var pinnedFactsText = memoryService.GetPinnedFactsText();
 
         var systemSections = new List<string> { SystemPrompt, TimeAwareness.BuildTimeAwarenessText() };
+        if (trimOverTokens > 0) systemSections.Add(TrimmingNote);
         if (!string.IsNullOrEmpty(pinnedFactsText)) systemSections.Add(pinnedFactsText);
         if (!string.IsNullOrEmpty(relevantMemoriesText)) systemSections.Add(relevantMemoriesText);
 
@@ -312,6 +322,13 @@ public class ScheduledJobRunner(
         sessionRepository.SaveMessage(sessionId, ChatRole.Assistant.Value, replyText, reasoningContent: null,
             toolCalls: usage.ToolCallsForStorage(), stats: usage.Close());
         notifier.RaiseSessionUpdated(sessionId);
+
+        if (trims.Count > 0)
+        {
+            var results = trims.Sum(t => t.Results);
+            notes.Add($"Note: to keep the run quick, {results} older tool result{(results == 1 ? " was" : "s were")} shortened in what the model was sent " +
+                $"({trims.Count} time{(trims.Count == 1 ? "" : "s")}; the conversation had reached about {trims[0].TokensBefore:N0} tokens the first time). This chat still shows every result in full.");
+        }
 
         foreach (var note in notes)
         {

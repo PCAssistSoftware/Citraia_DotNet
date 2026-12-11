@@ -38,6 +38,11 @@
             <input type="number" min="0" max="10" value="@LiveSettings.Scheduler.MaxContinuations" @onchange="e => ChangeLimit(e, 0, 10, v => v, (s, v) => s.MaxContinuations = v)" />
         </label>
         <p class="limit-help">When a reply is cut off at the longest reply, the run asks the model to carry on from where it stopped, up to this many times. 0 turns it off. Allowed: 0 to 10. The default is 2.</p>
+        <label>
+            Shorten old tool results above (tokens)
+            <input type="number" min="0" max="1000000" step="10000" value="@LiveSettings.Scheduler.TrimOverTokens" @onchange="e => ChangeLimit(e, 0, 1000000, v => HistoryTrimmer.NormaliseLimit(v), (s, v) => s.TrimOverTokens = v)" />
+        </label>
+        <p class="limit-help">A long run sends the whole conversation to the model every round, which gets slower as pages pile up (minutes of reading before it answers). Once the conversation passes this size, the results of older tool calls are cut down to their first part in what the model is sent; the saved chat keeps them whole. The newest rounds are kept in full, and the model is told to note down what it needs. 0 turns it off; a value under 20,000 counts as 20,000. The default is 80,000.</p>
         <p class="limit-help">Changes apply from the next run and are saved at once.</p>
     </div>
 
