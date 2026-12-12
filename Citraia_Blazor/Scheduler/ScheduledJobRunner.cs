@@ -335,7 +335,7 @@ public class ScheduledJobRunner(
         }
 
         sessionRepository.SaveMessage(sessionId, ChatRole.Assistant.Value, replyText, reasoningContent: null,
-            toolCalls: usage.ToolCallsForStorage(), stats: usage.Close());
+            toolCalls: usage.ToolCallsForStorage(), toolCallTimes: usage.ToolCallTimesForStorage(), stats: usage.Close());
         notifier.RaiseSessionUpdated(sessionId);
 
         if (repeatsStopped)

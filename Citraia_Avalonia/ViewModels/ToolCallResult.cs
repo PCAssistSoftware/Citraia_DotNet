@@ -25,6 +25,9 @@ public partial class ToolCallResult : ObservableObject
     [ObservableProperty]
     private string? _errorMessage;
 
+    /// <summary>When the call ran (the computer's own time), shown when the pointer rests on its badge.</summary>
+    public DateTime? RanAt { get; set; }
+
     /// <summary>"name:1" (succeeded), "name:0" (failed), "name:?" (call made, no result ever arrived - e.g. the turn was stopped mid-call), comma-separated - what actually gets persisted to Messages.ToolCalls.</summary>
     public static string SerializeForStorage(IEnumerable<ToolCallResult> toolCalls)
         => string.Join(",", toolCalls.Select(t =>
@@ -32,6 +35,24 @@ public partial class ToolCallResult : ObservableObject
             var flag = t.Succeeded is { } succeeded ? (succeeded ? "1" : "0") : "?";
             return $"{t.Name}:{flag}";
         }));
+
+    /// <summary>The Messages.ToolCallTimes column: Unix seconds, one per call in the same order; null unless every call has a time.</summary>
+    public static string? SerializeTimesForStorage(IReadOnlyCollection<ToolCallResult> toolCalls)
+        => toolCalls.Count > 0 && toolCalls.All(t => t.RanAt.HasValue)
+            ? string.Join(",", toolCalls.Select(t => new DateTimeOffset(t.RanAt!.Value).ToUnixTimeSeconds()))
+            : null;
+
+    /// <summary>Puts the saved times back on calls parsed from storage (nothing is set unless the counts match: better no time than the wrong one).</summary>
+    public static void ApplyTimes(IReadOnlyList<ToolCallResult> toolCalls, string? stored)
+    {
+        if (string.IsNullOrEmpty(stored)) return;
+        var parts = stored.Split(',');
+        if (parts.Length != toolCalls.Count) return;
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (long.TryParse(parts[i], out var seconds)) toolCalls[i].RanAt = DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime;
+        }
+    }
 
     /// <summary>Parses SerializeForStorage's format back into real objects - a bare name with no colon (the original format, before success tracking) restores fine as Succeeded=null, not an error.</summary>
     public static List<ToolCallResult> ParseFromStorage(string? stored)

@@ -97,10 +97,19 @@ public sealed class ToolCallGroups
         {
             var lines = errors.Take(3).ToList();
             if (errors.Count > 3) lines.Add($"(and {errors.Count - 3} more kinds of error)");
-            return string.Join("\n", lines);
+            return string.Join("\n", lines) + RanText(calls);
         }
         var title = succeeded == true ? "Succeeded" : succeeded == false ? "Failed" : "Pending";
-        return calls.Count > 1 ? $"{title} ({calls.Count} calls)" : title;
+        return (calls.Count > 1 ? $"{title} ({calls.Count} calls)" : title) + RanText(calls);
+    }
+
+    /// <summary>When the calls ran, for the hover text: "Ran 12/12/2026 16:44:09", or the first and last for a group.</summary>
+    private static string RanText(List<ToolCallResult> calls)
+    {
+        var times = calls.Where(c => c.RanAt.HasValue).Select(c => c.RanAt!.Value).ToList();
+        if (times.Count == 0) return "";
+        const string format = "dd/MM/yyyy HH:mm:ss";
+        return times.Count == 1 ? $"\nRan {times[0].ToString(format)}" : $"\nFirst ran {times.Min().ToString(format)}, last ran {times.Max().ToString(format)}";
     }
 
     /// <summary>

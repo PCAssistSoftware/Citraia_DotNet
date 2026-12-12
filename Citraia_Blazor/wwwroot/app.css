@@ -367,3 +367,26 @@ h1:focus {
 @media (max-width: 1100px) {
     .header-row .lr-brand { display: none; }
 }
+
+/* The round scroll-to-bottom button over a long chat that has been scrolled up (created by lemon.js). */
+.scroll-down-button {
+    position: fixed;
+    transform: translateX(-50%);
+    z-index: 40;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    width: 2.5rem;
+    height: 2.5rem;
+    padding: 0;
+    border-radius: 50%;
+    cursor: pointer;
+    border: 1px solid var(--border-strong);
+    background: var(--surface);
+    color: var(--text);
+    box-shadow: var(--shadow-md);
+}
+
+.scroll-down-button.scroll-down-on { display: flex; }
+
+.scroll-down-button:hover { border-color: var(--accent); color: var(--accent); }

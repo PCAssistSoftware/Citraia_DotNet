@@ -994,10 +994,36 @@
         {
             var lines = errors.Take(3).ToList();
             if (errors.Count > 3) lines.Add($"(and {errors.Count - 3} more kinds of error)");
-            return string.Join("\n", lines);
+            return string.Join("\n", lines) + RanText(calls);
         }
         var title = succeeded == true ? "Succeeded" : succeeded == false ? "Failed" : "Pending";
-        return calls.Count > 1 ? $"{title} ({calls.Count} calls)" : title;
+        return (calls.Count > 1 ? $"{title} ({calls.Count} calls)" : title) + RanText(calls);
+    }
+
+    // When the calls ran, for the hover text: "Ran 12/12/2026 16:44:09", or the first and last for a group.
+    private static string RanText(List<ToolCallResult> calls)
+    {
+        var times = calls.Where(c => c.RanAt.HasValue).Select(c => c.RanAt!.Value).ToList();
+        if (times.Count == 0) return "";
+        const string format = "dd/MM/yyyy HH:mm:ss";
+        return times.Count == 1 ? $"\nRan {times[0].ToString(format)}" : $"\nFirst ran {times.Min().ToString(format)}, last ran {times.Max().ToString(format)}";
+    }
+
+    // The Messages.ToolCallTimes column: Unix seconds, one per call in the same order; null unless every call has a time.
+    private static string? ToolCallTimesForStorage(List<ToolCallResult> calls) =>
+        calls.Count > 0 && calls.All(c => c.RanAt.HasValue)
+            ? string.Join(",", calls.Select(c => new DateTimeOffset(c.RanAt!.Value).ToUnixTimeSeconds()))
+            : null;
+
+    private static void ApplyToolCallTimes(List<ToolCallResult> calls, string? stored)
+    {
+        if (string.IsNullOrEmpty(stored)) return;
+        var parts = stored.Split(',');
+        if (parts.Length != calls.Count) return; // not the same calls: better no time than the wrong one
+        for (var i = 0; i < parts.Length; i++)
+        {
+            if (long.TryParse(parts[i], out var seconds)) calls[i].RanAt = DateTimeOffset.FromUnixTimeSeconds(seconds).LocalDateTime;
+        }
     }
 
     // An error boiled down for a tooltip: one line, web-address query strings removed (the long signed part is never
@@ -1020,6 +1046,9 @@
         public required string CallId { get; init; }
         public bool? Succeeded { get; set; }
         public string? ErrorMessage { get; set; }
+
+        /// <summary>When the call ran (the computer's own time), shown when the pointer rests on its badge.</summary>
+        public DateTime? RanAt { get; set; }
 
         // "name:1" (success) / "name:0" (failure) / "name:?" (still
         // pending, shouldn't normally persist in this state but handled for
@@ -1925,6 +1954,7 @@
             if (!string.IsNullOrEmpty(stored.ToolCalls))
             {
                 displayMessage.ToolCalls.AddRange(stored.ToolCalls.Split(',', StringSplitOptions.RemoveEmptyEntries).Select(ToolCallResult.ParseFromStorage));
+                ApplyToolCallTimes(displayMessage.ToolCalls, stored.ToolCallTimes);
             }
             if (!isUser)
             {
@@ -2596,7 +2626,7 @@
                     }
                     else if (content is FunctionCallContent functionCall && !assistantMessage.ToolCalls.Any(t => t.CallId == functionCall.CallId))
                     {
-                        assistantMessage.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId });
+                        assistantMessage.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId, RanAt = DateTime.Now });
                         _avatar?.OnThinking();
                     }
                     else if (content is FunctionResultContent functionResult)
@@ -2711,6 +2741,7 @@
             SessionRepository.SaveMessage(_currentSessionId, ChatRole.Assistant.Value, replyText,
                 reasoningContent: fullReasoning.Length > 0 ? fullReasoning.ToString() : null,
                 toolCalls: assistantMessage.ToolCalls.Count > 0 ? string.Join(",", assistantMessage.ToolCalls.Select(t => t.SerializeForStorage())) : null,
+                toolCallTimes: ToolCallTimesForStorage(assistantMessage.ToolCalls),
                 stats: usage.Close());
         }
 

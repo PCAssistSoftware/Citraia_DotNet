@@ -100,7 +100,8 @@ then browse to `http://localhost:5031`. **There is no login**, so only bind it t
 - Usage screen - tokens and speed over time, per model and per tool, from every request the app has saved
 - Real tool-call outcomes shown as a genuine success/fail per call, with the actual error on hover if it failed
 - Image analysis - attach an image to a vision-capable model
-- Date dividers with hover timestamps
+- Date dividers with hover timestamps; hover over a tool badge to see when its calls ran (to the second)
+- A round scroll-to-bottom button appears over a long chat when you have scrolled up, and takes you back to the newest message
 - System prompt viewer - see exactly what's currently sitting at the front of the model's context for the open chat
 - Turn context viewer - see the volatile per-turn content (time-awareness, relevant memories/knowledge) that would be added if you hit Send right now
 - Time-awareness - the model always knows the real current date/time, refreshed every turn

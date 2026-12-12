@@ -13,6 +13,9 @@ public class StoredChatMessage
     // tool names, e.g. "search_web,read_webpage").
     public string? ToolCalls { get; set; }
 
+    // When each of those calls ran (Unix seconds, comma-separated, same order); null on older rows.
+    public string? ToolCallTimes { get; set; }
+
     // What the turn cost, saved with an assistant reply (null on older rows and on other messages).
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }
@@ -62,7 +65,7 @@ public class ChatSessionRepository(AppDatabase database)
         return id;
     }
 
-    public void SaveMessage(string sessionId, string role, string content, string? reasoningContent, string? toolCalls = null, Services.TurnStats? stats = null)
+    public void SaveMessage(string sessionId, string role, string content, string? reasoningContent, string? toolCalls = null, Services.TurnStats? stats = null, string? toolCallTimes = null)
     {
         var now = DateTime.UtcNow.ToString("o");
         using var connection = database.OpenConnection();
@@ -70,9 +73,9 @@ public class ChatSessionRepository(AppDatabase database)
         using (var command = connection.CreateCommand())
         {
             command.CommandText = """
-                INSERT INTO Messages (SessionId, Role, Content, ReasoningContent, ToolCalls, CreatedAt,
+                INSERT INTO Messages (SessionId, Role, Content, ReasoningContent, ToolCalls, ToolCallTimes, CreatedAt,
                                       Model, InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken)
-                VALUES (@sessionId, @role, @content, @reasoningContent, @toolCalls, @now,
+                VALUES (@sessionId, @role, @content, @reasoningContent, @toolCalls, @toolCallTimes, @now,
                         @model, @inputTokens, @outputTokens, @tokensPerSecond, @timeToFirstToken);
                 """;
             command.Parameters.AddWithValue("@sessionId", sessionId);
@@ -80,6 +83,7 @@ public class ChatSessionRepository(AppDatabase database)
             command.Parameters.AddWithValue("@content", content);
             command.Parameters.AddWithValue("@reasoningContent", (object?)reasoningContent ?? DBNull.Value);
             command.Parameters.AddWithValue("@toolCalls", (object?)toolCalls ?? DBNull.Value);
+            command.Parameters.AddWithValue("@toolCallTimes", (object?)toolCallTimes ?? DBNull.Value);
             command.Parameters.AddWithValue("@now", now);
             command.Parameters.AddWithValue("@model", (object?)stats?.Model ?? DBNull.Value);
             command.Parameters.AddWithValue("@inputTokens", stats is null ? DBNull.Value : stats.InputTokens);
@@ -470,7 +474,7 @@ public class ChatSessionRepository(AppDatabase database)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Role, Content, ReasoningContent, CreatedAt, ToolCalls,
-                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken FROM Messages
+                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ToolCallTimes FROM Messages
             WHERE SessionId = @sessionId
             ORDER BY Id ASC;
             """;
@@ -490,6 +494,7 @@ public class ChatSessionRepository(AppDatabase database)
                 OutputTokens = reader.IsDBNull(6) ? null : reader.GetInt32(6),
                 TokensPerSecond = reader.IsDBNull(7) ? null : reader.GetDouble(7),
                 TimeToFirstToken = reader.IsDBNull(8) ? null : reader.GetDouble(8),
+                ToolCallTimes = reader.IsDBNull(9) ? null : reader.GetString(9),
             });
         }
 

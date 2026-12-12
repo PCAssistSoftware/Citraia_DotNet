@@ -57,6 +57,14 @@ public partial class MainWindow : Window
 
         var distanceFromBottom = scrollViewer.Extent.Height - (scrollViewer.Offset.Y + scrollViewer.Viewport.Height);
         _autoScrollToBottom = distanceFromBottom < 40;
+        // (the first scroll event can arrive while the window is still loading, before the button exists)
+        if (ScrollToBottomButton is { } scrollDown) scrollDown.IsVisible = distanceFromBottom > 300; // only when well above the newest message
+    }
+
+    private void OnScrollToBottomClick(object? sender, RoutedEventArgs e)
+    {
+        _autoScrollToBottom = true;
+        MessagesScroll.ScrollToEnd();
     }
 
     // Avalonia's equivalent of WPF's Window.Loaded - fires once the window

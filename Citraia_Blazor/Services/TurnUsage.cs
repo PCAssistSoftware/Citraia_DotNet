@@ -22,7 +22,7 @@ public sealed class TurnUsage
     private int _outputTokens;
     private double _tokensPerSecond;
     private double _timeToFirstToken;
-    private readonly List<(string Name, bool Failed)> _toolCalls = [];
+    private readonly List<(string Name, bool Failed, DateTime At)> _toolCalls = [];
 
     public bool IsClosed
     {
@@ -62,7 +62,7 @@ public sealed class TurnUsage
     {
         lock (_gate)
         {
-            if (!_closed) _toolCalls.Add((name, failed));
+            if (!_closed) _toolCalls.Add((name, failed, DateTime.UtcNow));
         }
     }
 
@@ -72,6 +72,15 @@ public sealed class TurnUsage
         lock (_gate)
         {
             return _toolCalls.Count == 0 ? null : string.Join(",", _toolCalls.Select(t => $"{t.Name}:{(t.Failed ? 0 : 1)}"));
+        }
+    }
+
+    /// <summary>When each of those calls ran, as comma-separated Unix seconds in the same order. Null when none.</summary>
+    public string? ToolCallTimesForStorage()
+    {
+        lock (_gate)
+        {
+            return _toolCalls.Count == 0 ? null : string.Join(",", _toolCalls.Select(t => new DateTimeOffset(t.At).ToUnixTimeSeconds()));
         }
     }
 

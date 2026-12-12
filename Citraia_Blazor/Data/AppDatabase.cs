@@ -228,6 +228,8 @@ public class AppDatabase
 
         AddColumnIfMissing(connection, "Sessions", "AttachedKnowledgeBaseId", "TEXT NULL");
         AddColumnIfMissing(connection, "Messages", "ToolCalls", "TEXT NULL");
+        // When each tool call in ToolCalls ran, as comma-separated Unix seconds in the same order (null on older rows).
+        AddColumnIfMissing(connection, "Messages", "ToolCallTimes", "TEXT NULL");
 
         // The numbers behind a reply, for the usage screen: which model answered and what the turn cost. Null on replies
         // saved before these columns existed (and on any message that is not a model reply).

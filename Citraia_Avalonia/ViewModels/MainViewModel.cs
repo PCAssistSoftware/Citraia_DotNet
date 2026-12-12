@@ -1242,7 +1242,9 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                 {
                     bubble.ReasoningText = stored.ReasoningContent;
                 }
-                foreach (var toolCall in ToolCallResult.ParseFromStorage(stored.ToolCalls))
+                var storedCalls = ToolCallResult.ParseFromStorage(stored.ToolCalls);
+                ToolCallResult.ApplyTimes(storedCalls, stored.ToolCallTimes);
+                foreach (var toolCall in storedCalls)
                 {
                     bubble.ToolCalls.Add(toolCall);
                 }
@@ -1824,7 +1826,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                         // eventually arrives.
                         else if (content is FunctionCallContent functionCall && !assistantBubble.ToolCalls.Any(t => t.CallId == functionCall.CallId))
                         {
-                            assistantBubble.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId });
+                            assistantBubble.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId, RanAt = DateTime.Now });
                             _avatar.OnThinking();
                         }
                         else if (content is FunctionResultContent functionResult)
@@ -1882,6 +1884,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             _sessionRepository.SaveMessage(_currentSessionId, ChatRole.Assistant.Value, replyText,
                 reasoningContent: fullReasoning.Length > 0 ? fullReasoning.ToString() : null,
                 toolCalls: assistantBubble.ToolCalls.Count > 0 ? ToolCallResult.SerializeForStorage(assistantBubble.ToolCalls) : null,
+                toolCallTimes: ToolCallResult.SerializeTimesForStorage(assistantBubble.ToolCalls),
                 stats: usage.Close());
             RefreshSessions();
 

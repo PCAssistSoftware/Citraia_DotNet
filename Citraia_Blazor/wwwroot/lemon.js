@@ -92,6 +92,41 @@ window.lemon = {
     new MutationObserver(check).observe(document.documentElement, { childList: true, subtree: true, characterData: true });
 })();
 
+// A round button over the bottom of the chat, shown while the chat is scrolled well above its newest message.
+(function () {
+    function button() {
+        let b = document.getElementById('lemon-scroll-down');
+        if (!b) {
+            b = document.createElement('button');
+            b.id = 'lemon-scroll-down';
+            b.type = 'button';
+            b.className = 'scroll-down-button';
+            b.title = 'Scroll to the latest message';
+            b.setAttribute('aria-label', 'Scroll to the latest message');
+            b.innerHTML = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="m19 12-7 7-7-7"/></svg>';
+            b.addEventListener('click', function () {
+                const list = document.querySelector('.messages');
+                if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
+            });
+            document.body.appendChild(b);
+        }
+        return b;
+    }
+    function update() {
+        if (!document.body) return;
+        const list = document.querySelector('.messages');
+        const b = button();
+        if (!list) { b.classList.remove('scroll-down-on'); return; }
+        const rect = list.getBoundingClientRect();
+        b.style.left = (rect.left + rect.width / 2) + 'px';
+        b.style.top = (rect.bottom - 52) + 'px';
+        b.classList.toggle('scroll-down-on', list.scrollHeight - list.scrollTop - list.clientHeight > 300);
+    }
+    document.addEventListener('scroll', update, true); // scroll events do not bubble, so listen while they travel down
+    window.addEventListener('resize', update);
+    setInterval(update, 500); // the chat also grows by itself while a reply streams in
+})();
+
 // Keep the saved theme applied across Blazor's in-app (enhanced) navigation,
 // which patches the document and can drop the <html data-theme> attribute the
 // inline script in App.razor set on first load - so re-assert it whenever it
