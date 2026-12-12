@@ -565,6 +565,7 @@
                                             <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).SchedulerAvailableModels}" SelectedItem="{Binding ModelId}" HorizontalAlignment="Left" MinWidth="200" />
                                             <CheckBox IsChecked="{Binding AllowUnattendedTools}" Content="Allow tools that normally ask permission to run without asking" FontSize="12"
                                                       ToolTip.Tip="Nobody is there to answer a permission question in a scheduled run, so tools that normally ask (for example MCP servers that send email) are refused unless you switch this on. Do that only for a job you trust." />
+                                            <TextBlock Text="{Binding RunningDisplay}" IsVisible="{Binding IsRunning}" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding LastRunDisplay, StringFormat='Last run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />
                                             <TextBlock Text="{Binding NextRunDisplay, StringFormat='Next run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />
                                             <Button Classes="primary" Content="Save changes"

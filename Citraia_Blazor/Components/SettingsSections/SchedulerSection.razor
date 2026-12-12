@@ -1,3 +1,4 @@
+@implements IDisposable
 @using Cronos
 @using CitraiaBlazor.Scheduler
 @using CitraiaBlazor.Services
@@ -7,6 +8,7 @@
 @inject LemonadeManagementClient ManagementClient
 @inject AppSettings LiveSettings
 @inject AppSettingsStore SettingsStore
+@inject RunningJobTracker RunningJobs
 
 <div class="scheduler-page">
     <p class="scheduler-intro">
@@ -132,6 +134,10 @@
                     <input type="checkbox" checked="@job.AllowUnattendedTools" @onchange="e => SetUnattended(job, (bool)e.Value!)" />
                     Allow tools that normally ask permission to run without asking
                 </label>
+                @if (RunningJobs.Find(job.Id) is { } runningNow)
+                {
+                    <div class="job-running-since">@RunningJobTracker.StartedText(runningNow)</div>
+                }
                 <div class="job-times">
                     <span>Last run: @(job.LastRunAt.HasValue ? job.LastRunAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "Never run")@LastRunDetail(job)</span>
                     <span>Next run: @(job.NextRunAt.HasValue ? job.NextRunAt.Value.ToLocalTime().ToString("dd/MM/yyyy HH:mm") : "Never (invalid schedule)")</span>
@@ -223,8 +229,14 @@
         SettingsStore.Save(onDisk);
     }
 
+    // Raised from the job's own thread, so the screen is redrawn on its own thread.
+    private void OnRunningJobsChanged() => _ = InvokeAsync(StateHasChanged);
+
+    public void Dispose() => RunningJobs.Changed -= OnRunningJobsChanged;
+
     protected override async Task OnInitializedAsync()
     {
+        RunningJobs.Changed += OnRunningJobsChanged;
         RefreshJobs();
         var models = await ManagementClient.ListDownloadedModelsAsync(CancellationToken.None);
         _availableModels = models.Select(m => m.Id).ToList();

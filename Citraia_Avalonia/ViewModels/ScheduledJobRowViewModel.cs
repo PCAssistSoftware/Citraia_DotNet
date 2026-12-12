@@ -19,6 +19,13 @@ public partial class ScheduledJobRowViewModel : ObservableObject
     [ObservableProperty] private string _lastRunDisplay;
     [ObservableProperty] private string _nextRunDisplay;
 
+    /// <summary>"Running now, started 12/12/2026 16:44" while this job is running, otherwise empty.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(IsRunning))]
+    private string _runningDisplay = "";
+
+    public bool IsRunning => !string.IsNullOrEmpty(RunningDisplay);
+
     [ObservableProperty]
     private bool _isEnabled;
 

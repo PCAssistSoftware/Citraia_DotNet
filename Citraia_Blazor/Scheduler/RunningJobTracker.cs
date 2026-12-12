@@ -1,7 +1,10 @@
 namespace CitraiaBlazor.Scheduler;
 
-/// <summary>One scheduled job that is running right now, and the model it is using.</summary>
-public sealed record RunningJob(string Name, string Model);
+/// <summary>One scheduled job that is running right now, the model it is using, and when it started.</summary>
+public sealed record RunningJob(string Name, string Model, string JobId = "")
+{
+    public DateTime StartedAt { get; init; } = DateTime.Now;
+}
 
 /// <summary>
 /// Which scheduled jobs are running now, so the rest of the app can say so and be careful: loading a different
@@ -25,9 +28,9 @@ public class RunningJobTracker
     }
 
     /// <summary>A job has started; dispose the returned token when it ends.</summary>
-    public IDisposable Start(string name, string model)
+    public IDisposable Start(string name, string model, string jobId = "")
     {
-        var job = new RunningJob(name, model);
+        var job = new RunningJob(name, model, jobId);
         lock (_gate) _running.Add(job);
         Changed?.Invoke();
         return new Ending(this, job);
@@ -41,6 +44,13 @@ public class RunningJobTracker
             tracker.Changed?.Invoke();
         }
     }
+
+    /// <summary>The run going now for this job, if there is one.</summary>
+    public RunningJob? Find(string jobId) =>
+        Current.FirstOrDefault(j => j.JobId.Length > 0 && j.JobId == jobId);
+
+    /// <summary>The line for a job in the Scheduler list: "Running now, started 12/12/2026 16:44".</summary>
+    public static string StartedText(RunningJob job) => $"Running now, started {job.StartedAt:dd/MM/yyyy HH:mm}";
 
     /// <summary>The one line for the header: "Weekly report (Qwen3-8B-GGUF)".</summary>
     public static string Describe(IEnumerable<RunningJob> jobs) =>

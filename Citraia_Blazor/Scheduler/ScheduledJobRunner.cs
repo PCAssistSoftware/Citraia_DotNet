@@ -84,7 +84,7 @@ public class ScheduledJobRunner(
         // show "Job running" and ask before another model is loaded.
         // A job with no model of its own uses the default chat model; if Lemonade no longer has it, the loaded chat model.
         var choice = await ChooseModelAsync(job, cancellationToken);
-        using var running = runningJobs.Start(job.Name, choice.Model ?? (string.IsNullOrWhiteSpace(job.ModelId) ? settings.Lemonade.ChatModel : job.ModelId));
+        using var running = runningJobs.Start(job.Name, choice.Model ?? (string.IsNullOrWhiteSpace(job.ModelId) ? settings.Lemonade.ChatModel : job.ModelId), job.Id);
 
         var limits = settings.Scheduler;
         var maxToolRounds = limits.MaxToolRounds;

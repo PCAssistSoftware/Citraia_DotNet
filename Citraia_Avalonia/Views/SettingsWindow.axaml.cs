@@ -12,6 +12,7 @@ public partial class SettingsWindow : Window
     public SettingsWindow()
     {
         InitializeComponent();
+        Closed += (_, _) => (DataContext as SettingsViewModel)?.StopWatchingRunningJobs();
     }
 
     /// <summary>

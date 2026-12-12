@@ -301,8 +301,11 @@ public partial class SettingsViewModel : ObservableObject
         SchedulerRepository schedulerRepository,
         SchedulerModule schedulerModule,
         LemonadeManagementClient managementClient,
-        MemoryService memoryService)
+        MemoryService memoryService,
+        RunningJobTracker runningJobs)
     {
+        _runningJobs = runningJobs;
+        _runningJobs.Changed += OnRunningJobsChanged;
         _store = store;
         _memoryService = memoryService;
         _liveSettings = liveSettings;
@@ -708,6 +711,22 @@ public partial class SettingsViewModel : ObservableObject
         public Dictionary<string, string>? env { get; set; }
     }
 
+    private readonly RunningJobTracker _runningJobs;
+
+    // Raised from the job's own thread, so the rows are updated on the UI thread.
+    private void OnRunningJobsChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateRunningRows);
+
+    private void UpdateRunningRows()
+    {
+        foreach (var row in ScheduledJobs)
+        {
+            row.RunningDisplay = _runningJobs.Find(row.Id) is { } live ? RunningJobTracker.StartedText(live) : "";
+        }
+    }
+
+    /// <summary>Called when the Settings window closes, so a closed window stops listening.</summary>
+    public void StopWatchingRunningJobs() => _runningJobs.Changed -= OnRunningJobsChanged;
+
     private void RefreshScheduledJobs()
     {
         ScheduledJobs.Clear();
@@ -736,6 +755,7 @@ public partial class SettingsViewModel : ObservableObject
             (job.LastRunAt.HasValue ? $"{job.LastRunAt.Value.ToLocalTime():dd/MM/yyyy HH:mm}" : "Never run") + LastRunDetail(job),
             job.NextRunAt.HasValue ? $"{job.NextRunAt.Value.ToLocalTime():dd/MM/yyyy HH:mm}" : "Never (invalid schedule)",
             job.IsEnabled);
+        row.RunningDisplay = _runningJobs.Find(job.Id) is { } live ? RunningJobTracker.StartedText(live) : "";
         row.PersistIsEnabled = isEnabled => _schedulerRepository.SetEnabled(row.Id, isEnabled);
         row.AllowUnattendedTools = job.AllowUnattendedTools;
         row.PersistAllowUnattendedTools = allow => _schedulerRepository.SetAllowUnattendedTools(row.Id, allow);
