@@ -17,7 +17,9 @@ public sealed record TrimReport(int Results, int TokensBefore, int TokensAfter);
 /// Ported from the Python edition (chats/trimming.py), where a real run reached 230,000 tokens.
 ///
 /// Once the conversation passes a size limit, the results of tool calls from earlier rounds are cut down to their
-/// first few hundred characters, in one go. The newest rounds are kept whole, and so are the model's own words, so
+/// first few hundred characters, in one go, and well past the limit (down to about half of it, keeping fewer whole
+/// rounds if that is what it takes) so the next cut is many rounds away: every cut makes the server read the
+/// conversation again. The newest rounds are kept whole, and so are the model's own words, so
 /// whatever it wrote down as it went carries on. Only what is *sent* is shorter: the messages the caller holds (and
 /// so the saved chat) keep every result in full, because nothing here changes a message in place.
 /// </summary>
@@ -96,6 +98,24 @@ public static class HistoryTrimmer
         }
         var keep = Math.Max(1, keepRounds);
         return rounds.Count <= keep ? 0 : rounds[^keep];
+    }
+
+    /// <summary>
+    /// The cutoff to use once the limit is passed: the usual one, or an earlier one (one round fewer kept whole each
+    /// time, never fewer than the newest round) while the shortened conversation is still bigger than
+    /// <paramref name="targetTokens"/>. 0 while there are too few rounds to cut anything.
+    /// </summary>
+    public static int CutoffFor(IReadOnlyList<ChatMessage> messages, int targetTokens, int keepRounds = KeepRounds)
+    {
+        var cutoff = 0;
+        for (var keep = Math.Max(1, keepRounds); keep >= 1; keep--)
+        {
+            var candidate = CutoffIndex(messages, keep);
+            if (candidate == 0) continue; // too few rounds at this setting; a smaller one may work
+            cutoff = candidate;
+            if (EstimateTokens(Shorten(messages, cutoff, out _)) <= targetTokens) break;
+        }
+        return cutoff;
     }
 
     /// <summary>
@@ -181,7 +201,7 @@ public sealed class TrimmingChatClient : DelegatingChatClient
         var before = HistoryTrimmer.EstimateTokens(view);
         if (before <= _limitTokens) return view;
 
-        var cutoff = HistoryTrimmer.CutoffIndex(list);
+        var cutoff = HistoryTrimmer.CutoffFor(list, _limitTokens / 2);
         if (cutoff <= _trimmedUpTo) return view;
 
         var shortened = HistoryTrimmer.Shorten(list, cutoff, out var nowShortened);
