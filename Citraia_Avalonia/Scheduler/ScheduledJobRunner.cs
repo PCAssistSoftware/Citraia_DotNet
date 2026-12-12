@@ -90,9 +90,13 @@ public class ScheduledJobRunner(
         var maxToolRounds = limits.MaxToolRounds;
         var trimOverTokens = HistoryTrimmer.NormaliseLimit(limits.TrimOverTokens);
         var trims = new List<TrimReport>();
-        var chatClient = chatClientFactory.CreateChatClient(maxToolRounds, trimOverTokens, trim => { lock (trims) trims.Add(trim); });
+        var toolLoopEvents = new List<ToolLoopEvent>();
+        var chatClient = chatClientFactory.CreateChatClient(maxToolRounds, trimOverTokens, trim => { lock (trims) trims.Add(trim); },
+            toolLoopEvent => { lock (toolLoopEvents) toolLoopEvents.Add(toolLoopEvent); });
         var stopwatch = Stopwatch.StartNew();
         var usage = TurnUsage.Begin(); // collects what the whole run cost (every model request and tool call), saved with the reply for the usage screen
+        // Nobody is watching a job, so a model that repeats the same call is stopped rather than left to loop.
+        var repeats = TurnRepeats.Begin();
 
         // Plain job.Name, not a "SCHEDULED: " prefix - the "scheduled" tag
         // (below) is what identifies a scheduled session in the sidebar.
@@ -177,6 +181,7 @@ public class ScheduledJobRunner(
                 var attempt = 1;
                 while (attempt <= maxAttempts)
                 {
+                    repeats.Reset(); // each new message to the model starts the count of repeated calls again
                     var response = await chatClient.GetResponseAsync(history, options, cancellationToken);
                     replyText = response.Text;
 
@@ -209,6 +214,7 @@ public class ScheduledJobRunner(
                         continues++;
                         history.AddMessages(response);
                         history.Add(new ChatMessage(ChatRole.User, ContinuePrompt));
+                        repeats.Reset();
                         response = await chatClient.GetResponseAsync(history, options, cancellationToken);
                         if (string.IsNullOrWhiteSpace(response.Text)) break; // it used the whole limit thinking again: nothing to add
                         replyText += response.Text;
@@ -310,11 +316,20 @@ public class ScheduledJobRunner(
             approvalStore.JobAllowsUnattendedTools = false;
         }
 
+        bool keptCallingTools, repeatsStopped;
+        lock (toolLoopEvents)
+        {
+            keptCallingTools = toolLoopEvents.Contains(ToolLoopEvent.KeptCallingTools);
+            repeatsStopped = toolLoopEvents.Contains(ToolLoopEvent.RepeatsSwitchedOffTools);
+        }
+
         if (string.IsNullOrWhiteSpace(replyText))
         {
             replyText = usedUpLimitThinking
                 ? $"(No response - the model used up its output limit ({maxOutputTokensPerReply:N0} tokens) while thinking, so there is no answer. Raise 'Longest reply' in Settings > Scheduler or use a model that thinks less.)"
-                : "(No response - the model's reasoning didn't lead to an answer.)";
+                : keptCallingTools
+                    ? "(No response - the model kept calling tools and never wrote an answer, even when told to.)"
+                    : "(No response - the model's reasoning didn't lead to an answer.)";
             status = usedUpLimitThinking ? "cut short" : "failed";
             jobFailed = true;
         }
@@ -322,6 +337,11 @@ public class ScheduledJobRunner(
         sessionRepository.SaveMessage(sessionId, ChatRole.Assistant.Value, replyText, reasoningContent: null,
             toolCalls: usage.ToolCallsForStorage(), stats: usage.Close());
         notifier.RaiseSessionUpdated(sessionId);
+
+        if (repeatsStopped)
+        {
+            notes.Add("Note: the model kept making the same tool calls and getting the same results, so its tools were switched off and it was asked to write its answer from what it had found.");
+        }
 
         if (trims.Count > 0)
         {

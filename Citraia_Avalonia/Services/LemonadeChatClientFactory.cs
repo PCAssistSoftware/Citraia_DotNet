@@ -46,7 +46,8 @@ public class LemonadeChatClientFactory(AppSettings settings, LemonadeManagementC
     /// <param name="maxToolRounds">How many model round-trips the tool-calling loop may make for one request.</param>
     /// <param name="trimOverTokens">A long unattended run passes a size (in tokens): once the conversation sent to the model is bigger, the results of older tool rounds are shortened (see <see cref="HistoryTrimmer"/>). 0 = never.</param>
     /// <param name="onTrimmed">Told each time that happens, so the run can say so in its chat.</param>
-    public IChatClient CreateChatClient(int maxToolRounds = DefaultMaxToolRounds, int trimOverTokens = 0, Action<TrimReport>? onTrimmed = null)
+    /// <param name="onToolLoop">Told when the model had to be stopped from looping on tools (see <see cref="ToolLoopGuardClient"/>), so the run can say so.</param>
+    public IChatClient CreateChatClient(int maxToolRounds = DefaultMaxToolRounds, int trimOverTokens = 0, Action<TrimReport>? onTrimmed = null, Action<ToolLoopEvent>? onToolLoop = null)
     {
         var options = new OpenAIClientOptions
         {
@@ -74,6 +75,8 @@ public class LemonadeChatClientFactory(AppSettings settings, LemonadeManagementC
             // Added after the tool-calling loop, so it sits inside it and sees every request the loop makes: the usage
             // screen needs each request's own numbers, not just the last one of a turn.
             .Use(inner => new UsageTrackingChatClient(inner, management))
+            // On the last request the loop allows (and after a run of repeated calls) no tools are offered and the model is told to write its answer.
+            .Use(inner => new ToolLoopGuardClient(inner, maxToolRounds, onToolLoop, logger))
             // Innermost, next to the model: it shortens only what is sent, never the messages the loop and the saved chat hold.
             .Use(inner => new TrimmingChatClient(inner, trimOverTokens, onTrimmed, logger))
             .Build();

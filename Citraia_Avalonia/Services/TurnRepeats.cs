@@ -1,0 +1,79 @@
+using System.Text.Json;
+
+namespace CitraiaAvalonia.Services;
+
+/// <summary>
+/// Stops a scheduled job from making the same tool call over and over.
+///
+/// A model in a real run asked for the same two searches again and again, got the same results each time, and carried
+/// on until it had used every tool round without ever writing its report. Nobody is watching a job to say "stop
+/// repeating yourself", so a call with exactly the same arguments is run at most twice; a third time it is not run and
+/// the model is told it already has that result. A call that failed does not count, so trying again after an error is
+/// always allowed. Ported from the Python edition (chats/conversation.py).
+///
+/// Like TurnUsage, one belongs to the code that began the run and everything it awaits, so a chat and a job running
+/// together are kept apart. Only the job runner begins one: ordinary chats may repeat a call as often as they like.
+/// </summary>
+public sealed class TurnRepeats
+{
+    /// <summary>How often the same call may run in one message.</summary>
+    public const int MaxSameCalls = 2;
+
+    /// <summary>What the model gets back instead of a result when it repeats a call.</summary>
+    public const string Refusal =
+        "You have already made this exact call and got the same result, so it was not run again. Do not repeat it. " +
+        "Use what you already have, or try something different.";
+
+    private static readonly AsyncLocal<TurnRepeats?> CurrentTurn = new();
+
+    private readonly object _gate = new();
+    private readonly Dictionary<string, int> _counts = [];
+
+    /// <summary>The counter of the run the caller is inside, or null (an ordinary chat), in which case nothing is refused.</summary>
+    public static TurnRepeats? Current => CurrentTurn.Value;
+
+    /// <summary>Starts counting for the run the caller is about to make (call it in the method that runs the job).</summary>
+    public static TurnRepeats Begin()
+    {
+        var repeats = new TurnRepeats();
+        CurrentTurn.Value = repeats;
+        return repeats;
+    }
+
+    /// <summary>Starts the count again, as each new message to the model does.</summary>
+    public void Reset()
+    {
+        lock (_gate) _counts.Clear();
+    }
+
+    /// <summary>
+    /// A tool name plus its arguments in a fixed form, so the same call written with another key order or spacing counts
+    /// as one. Null when the arguments cannot be written out, in which case that call is never treated as a repeat.
+    /// </summary>
+    public static string? KeyFor(string name, IEnumerable<KeyValuePair<string, object?>> arguments)
+    {
+        try
+        {
+            var ordered = arguments.OrderBy(pair => pair.Key, StringComparer.Ordinal).ToDictionary(pair => pair.Key, pair => pair.Value);
+            return name + "\n" + JsonSerializer.Serialize(ordered);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>True when this exact call has already run <see cref="MaxSameCalls"/> times.</summary>
+    public bool ShouldRefuse(string? key)
+    {
+        if (key is null) return false;
+        lock (_gate) return _counts.GetValueOrDefault(key) >= MaxSameCalls;
+    }
+
+    /// <summary>Counts a call that ran without an error.</summary>
+    public void Ran(string? key)
+    {
+        if (key is null) return;
+        lock (_gate) _counts[key] = _counts.GetValueOrDefault(key) + 1;
+    }
+}

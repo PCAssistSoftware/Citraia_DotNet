@@ -138,18 +138,32 @@ public class ToolResultHolder(AppSettings settings)
     {
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
         {
-            object? result;
-            try
+            // A scheduled job that makes the same call again and again is told it already has the result (see TurnRepeats);
+            // ordinary chats have no counter and are never refused.
+            var repeats = Services.TurnRepeats.Current;
+            var key = repeats is null ? null : Services.TurnRepeats.KeyFor(Name, arguments);
+            object? shortened;
+            if (repeats?.ShouldRefuse(key) == true)
             {
-                result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                Services.TurnUsage.Current?.AddToolCall(Name, failed: true);
+                shortened = Services.TurnRepeats.Refusal;
             }
-            catch (Exception) when (!cancellationToken.IsCancellationRequested)
+            else
             {
-                Services.TurnUsage.Current?.AddToolCall(Name, failed: true); // counted on the usage screen
-                throw;
+                object? result;
+                try
+                {
+                    result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                }
+                catch (Exception) when (!cancellationToken.IsCancellationRequested)
+                {
+                    Services.TurnUsage.Current?.AddToolCall(Name, failed: true); // counted on the usage screen
+                    throw;
+                }
+                Services.TurnUsage.Current?.AddToolCall(Name, failed: false);
+                repeats?.Ran(key);
+                shortened = holder.Shorten(result);
             }
-            Services.TurnUsage.Current?.AddToolCall(Name, failed: false);
-            var shortened = holder.Shorten(result);
 
             // A message typed while the assistant works reaches the model with the result of this step.
             var steering = Services.TurnSteering.Current?.TakeForModel();
