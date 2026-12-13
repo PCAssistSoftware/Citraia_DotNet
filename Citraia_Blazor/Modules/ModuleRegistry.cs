@@ -65,10 +65,15 @@ public class ModuleRegistry(IEnumerable<IAssistantModule> modules, ILogger<Modul
     /// </summary>
     public List<AITool> GetEnabledTools()
     {
-        var tools = _modules.Where(m => m.IsEnabled).SelectMany(m => m.GetTools()).Select(resultHolder.Wrap).ToList();
+        var tools = _modules.Where(m => m.IsEnabled).SelectMany(m => m.GetTools()).Select(t => resultHolder.Wrap(t, ReadReferencedFile)).ToList();
         if (tools.Count > 0) tools.Add(resultHolder.ReadMoreTool);
         return tools;
     }
+
+    /// <summary>The whole text of the file a {{file:...}} argument names, from whichever enabled module reads files.</summary>
+    public string ReadReferencedFile(string path) =>
+        _modules.Where(m => m.IsEnabled).Select(m => m.ReadReferencedFile(path)).FirstOrDefault(c => c is not null)
+        ?? throw new FileReferenceException("Files cannot be read while the File system module is switched off.");
 
     /// <summary>
     /// Called after every Settings save (not just when a toggle actually

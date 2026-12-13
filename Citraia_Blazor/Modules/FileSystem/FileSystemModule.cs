@@ -37,6 +37,24 @@ public class FileSystemModule : IAssistantModule
     public Task OnStartupAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     public Task OnShutdownAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
+    // The largest file that {{file:...}} hands to a tool. Never cut short: half a report must not be sent as a whole one.
+    private const long MaxReferencedBytes = 2_000_000;
+
+    /// <summary>The whole text of a file, for a tool argument that names it with {{file:path}}.</summary>
+    public string? ReadReferencedFile(string path)
+    {
+        var fullPath = _sandbox.ResolveSafePath(path);
+        if (!File.Exists(fullPath)) throw new FileReferenceException($"'{path}' is not a file in the workspace.");
+        if (new FileInfo(fullPath).Length > MaxReferencedBytes) throw new FileReferenceException($"'{path}' is too large to pass to a tool.");
+        var bytes = File.ReadAllBytes(fullPath);
+        if (!bytes.Contains((byte)0))
+        {
+            try { return new System.Text.UTF8Encoding(false, true).GetString(bytes).TrimStart('\uFEFF'); }
+            catch (System.Text.DecoderFallbackException) { } // reported below
+        }
+        throw new FileReferenceException($"'{path}' is not a UTF-8 text file.");
+    }
+
     public IEnumerable<AITool> GetTools()
     {
         // The real folder path(s) are baked directly into every tool's
@@ -58,7 +76,8 @@ public class FileSystemModule : IAssistantModule
                 method: (string path, string content) => WriteFileAsync(path, content),
                 name: "write_file",
                 description: $"Writes (creating or overwriting) a text file inside the allowed workspace " +
-                    $"folder(s): {rootsList}. The user is asked to approve every write before it happens."),
+                    $"folder(s): {rootsList}. The user is asked to approve every write before it happens. " +
+                    "To give a saved file to another tool (to email a report, say), pass {{file:path}} as that whole argument instead of typing the text again."),
         ];
     }
 

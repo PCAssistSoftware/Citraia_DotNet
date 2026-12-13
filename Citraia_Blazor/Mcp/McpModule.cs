@@ -293,10 +293,14 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
         var key = $"{serverId}|{tool.Name}";
         lock (_allowedThisSession) { if (_allowedThisSession.Contains(key)) return null; }
 
-        var preview = arguments.Count == 0
+        // A file handed over with {{file:...}} is named in the question, not pasted into it.
+        var filled = FileReferences.Current;
+        var asked = filled?.AsAsked ?? arguments.ToDictionary(a => a.Key, a => a.Value);
+        var preview = asked.Count == 0
             ? "(no arguments)"
-            : JsonSerializer.Serialize(arguments.ToDictionary(a => a.Key, a => a.Value), new JsonSerializerOptions { WriteIndented = true });
+            : JsonSerializer.Serialize(asked, new JsonSerializerOptions { WriteIndented = true });
         if (preview.Length > 2000) preview = preview[..2000] + "\n[... shortened]";
+        if (filled is not null) preview += "\n\n" + string.Join("\n", filled.Notes);
         var answer = await approvalGate.RequestApprovalAsync($"{serverName}: {tool.Name}", preview, $"run the tool '{tool.Name}' from the MCP server '{serverName}'", cancellationToken);
         if (answer == ApprovalResult.AllowForSession) lock (_allowedThisSession) { _allowedThisSession.Add(key); }
         return answer == ApprovalResult.Deny ? "The user declined to run this tool, so it was not run." : null;

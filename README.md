@@ -138,6 +138,7 @@ A deliberate design priority throughout:
 - Volatile per-turn content (memories, knowledge-base results) is folded into the outgoing message only, never into the stored conversation
 - Short-term compaction - once context usage crosses a threshold, older messages get summarized into a running paragraph; nothing is lost from the actual saved transcript. If Lemonade still refuses a request as too long, older messages are summarized and it is sent once more
 - A long tool result (a big web page, say) is handed over in pieces, and the model reads on with a built-in `read_more` tool, so nothing is lost and no single result fills the context
+- A saved file can be handed to a tool by name (Blazor and Avalonia): the model gives `{{file:report.html}}` as the argument, so a long report is emailed exactly as saved without being written out a second time
 - Long-term memory is capped and similarity-filtered, so old conversations don't bloat every future prompt just by existing - reviewable, editable, and deletable at any time in Settings -> Memories, where Blazor and Avalonia can also export everything remembered as a **memory pack** (a small JSON file) and import one, from this or another copy of Citraia, Python edition included
 - Images are stripped from history except the newest occurrence
 - A disabled module's tools are never included in the request at all

@@ -44,9 +44,12 @@ public class ToolResultHolder(AppSettings settings)
             "and ends with a note giving the result id and the number to use here as start. " +
             "result is the id from that note, for example r3. start is the character number to continue from, as given in that note.");
 
-    /// <summary>Wraps a tool so that a long result is held and shortened; anything that is not a function is passed through.</summary>
-    public AITool Wrap(AITool tool) =>
-        tool is AIFunction function && function.Name != ReadMoreName ? new HoldingFunction(function, this) : tool;
+    /// <summary>
+    /// Wraps a tool so that any {{file:...}} argument is filled in before it runs (see FileReferences) and a long
+    /// result is held and shortened; anything that is not a function is passed through.
+    /// </summary>
+    public AITool Wrap(AITool tool, Func<string, string> readFile) =>
+        tool is AIFunction function && function.Name != ReadMoreName ? new HoldingFunction(function, this, readFile) : tool;
 
     /// <summary>The result as the model will see it: unchanged if short enough, else the first piece with a note on how to read on.</summary>
     internal object? Shorten(object? result)
@@ -134,7 +137,7 @@ public class ToolResultHolder(AppSettings settings)
     }
 
     /// <summary>A tool whose result goes through the holder.</summary>
-    private sealed class HoldingFunction(AIFunction inner, ToolResultHolder holder) : DelegatingAIFunction(inner)
+    private sealed class HoldingFunction(AIFunction inner, ToolResultHolder holder, Func<string, string> readFile) : DelegatingAIFunction(inner)
     {
         protected override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken)
         {
@@ -152,17 +155,25 @@ public class ToolResultHolder(AppSettings settings)
             else
             {
                 object? result;
+                var ran = false;
                 try
                 {
-                    result = await base.InvokeCoreAsync(arguments, cancellationToken);
+                    var ready = FileReferences.Expand(arguments, readFile, out var filled);
+                    FileReferences.Current = filled; // flows into the tool, and ends with this method
+                    result = await base.InvokeCoreAsync(ready, cancellationToken);
+                    ran = true;
+                }
+                catch (FileReferenceException ex)
+                {
+                    result = $"{ex.Message} The tool was not run.";
                 }
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
                     Services.TurnUsage.Current?.AddToolCall(Name, failed: true); // counted on the usage screen
                     throw;
                 }
-                Services.TurnUsage.Current?.AddToolCall(Name, failed: false);
-                repeats?.Ran(key);
+                Services.TurnUsage.Current?.AddToolCall(Name, failed: !ran);
+                if (ran) repeats?.Ran(key);
                 shortened = holder.Shorten(result);
             }
 

@@ -34,4 +34,10 @@ public interface IAssistantModule
 
     /// <summary>The tools this module contributes to the agent's tool set. Only called for enabled modules.</summary>
     IEnumerable<AITool> GetTools();
+
+    /// <summary>
+    /// The whole text of a file named by a {{file:...}} tool argument, for a module that can read files.
+    /// Null means this module reads none; it throws when it cannot read that one.
+    /// </summary>
+    string? ReadReferencedFile(string path) => null;
 }
