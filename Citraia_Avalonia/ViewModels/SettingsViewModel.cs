@@ -283,7 +283,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private double _schedulerMaxToolRounds = 100;
     [ObservableProperty] private double _schedulerMaxOutputTokens = 32768;
     [ObservableProperty] private double _schedulerMaxContinuations = 2;
-    [ObservableProperty] private double _schedulerTrimOverTokens = 80000;
+    [ObservableProperty] private double _schedulerShortenOverTokens;
 
     // What is using the space, measured when the Settings window opens.
     [ObservableProperty] private string _storageSummaryText = "";
@@ -364,7 +364,7 @@ public partial class SettingsViewModel : ObservableObject
         SchedulerMaxToolRounds = _settings.Scheduler.MaxToolRounds;
         SchedulerMaxOutputTokens = _settings.Scheduler.MaxOutputTokens;
         SchedulerMaxContinuations = _settings.Scheduler.MaxContinuations;
-        SchedulerTrimOverTokens = _settings.Scheduler.TrimOverTokens;
+        SchedulerShortenOverTokens = _settings.Scheduler.ShortenOverTokens;
         ModulesMaxToolOutputChars = _settings.Modules.MaxToolOutputChars;
         StorageSummaryText = string.Join(Environment.NewLine, StorageUsage.BuildLines(_settings.AppData.ResolvedDataFolder()));
 
@@ -960,7 +960,7 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Scheduler.MaxToolRounds = (int)Math.Clamp(SchedulerMaxToolRounds, 1, 500);
         _settings.Scheduler.MaxOutputTokens = (int)Math.Clamp(SchedulerMaxOutputTokens, 256, 131072);
         _settings.Scheduler.MaxContinuations = (int)Math.Clamp(SchedulerMaxContinuations, 0, 10);
-        _settings.Scheduler.TrimOverTokens = HistoryTrimmer.NormaliseLimit((int)Math.Clamp(SchedulerTrimOverTokens, 0, 1_000_000));
+        _settings.Scheduler.ShortenOverTokens = HistoryTrimmer.NormaliseLimit((int)Math.Clamp(SchedulerShortenOverTokens, 0, 1_000_000));
         _settings.Modules.MaxToolOutputChars = (int)Math.Clamp(ModulesMaxToolOutputChars, 500, 1_000_000);
 
         _settings.Ui.ThinkingPanelOpenByDefault = ThinkingPanelOpenByDefault;

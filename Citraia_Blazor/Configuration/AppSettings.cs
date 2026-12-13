@@ -162,12 +162,13 @@ public class SchedulerSettings
     public int MaxContinuations { get; set; } = 2;
 
     /// <summary>
-    /// Once the conversation of a run is this big (an estimate, in tokens), the results of its older tool rounds are
-    /// cut down to their first few hundred characters in what is sent to the model (the saved chat keeps them whole).
-    /// A long research run otherwise sends hundreds of thousands of tokens every round, and each full re-read takes
-    /// minutes. 0 = never; a value under 20,000 counts as 20,000.
+    /// A run that outgrows the model's context window always has the results of its older tool rounds cut down to
+    /// their first few hundred characters in what is sent to the model (the saved chat keeps them whole). This also
+    /// does it earlier, once the conversation is this big (an estimate, in tokens), for a server that is slow to read a
+    /// very long conversation again. 0 = only when the window is full; a value under 20,000 counts as 20,000. The name
+    /// differs from an earlier setting on purpose, so that its old default of 80,000 no longer applies.
     /// </summary>
-    public int TrimOverTokens { get; set; } = 80_000;
+    public int ShortenOverTokens { get; set; }
 }
 
 public class UiSettings
@@ -279,6 +280,6 @@ public class AppSettings
         target.Scheduler.MaxToolRounds = Scheduler.MaxToolRounds;
         target.Scheduler.MaxOutputTokens = Scheduler.MaxOutputTokens;
         target.Scheduler.MaxContinuations = Scheduler.MaxContinuations;
-        target.Scheduler.TrimOverTokens = Scheduler.TrimOverTokens;
+        target.Scheduler.ShortenOverTokens = Scheduler.ShortenOverTokens;
     }
 }

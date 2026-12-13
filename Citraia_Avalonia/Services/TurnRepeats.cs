@@ -19,6 +19,9 @@ public sealed class TurnRepeats
     /// <summary>How often the same call may run in one message.</summary>
     public const int MaxSameCalls = 2;
 
+    /// <summary>A result that has since been shortened may be fetched again, but never more often than this.</summary>
+    public const int MaxSameCallsInAll = 5;
+
     /// <summary>What the model gets back instead of a result when it repeats a call.</summary>
     public const string Refusal =
         "You have already made this exact call and got the same result, so it was not run again. Do not repeat it. " +
@@ -32,7 +35,8 @@ public sealed class TurnRepeats
     private static readonly AsyncLocal<TurnRepeats?> CurrentTurn = new();
 
     private readonly object _gate = new();
-    private readonly Dictionary<string, int> _counts = [];
+    private readonly Dictionary<string, int> _counts = []; // runs whose result the model still has
+    private readonly Dictionary<string, int> _runs = [];   // every run, never taken back
     private readonly HashSet<string> _switchedOff = [];
     private readonly SortedSet<string> _everSwitchedOff = [];
 
@@ -53,6 +57,7 @@ public sealed class TurnRepeats
         lock (_gate)
         {
             _counts.Clear();
+            _runs.Clear();
             _switchedOff.Clear();
         }
     }
@@ -99,17 +104,30 @@ public sealed class TurnRepeats
         }
     }
 
-    /// <summary>True when this exact call has already run <see cref="MaxSameCalls"/> times.</summary>
+    /// <summary>True when the model already has this call's result <see cref="MaxSameCalls"/> times over, or it has run too often.</summary>
     public bool ShouldRefuse(string? key)
     {
         if (key is null) return false;
-        lock (_gate) return _counts.GetValueOrDefault(key) >= MaxSameCalls;
+        lock (_gate) return _counts.GetValueOrDefault(key) >= MaxSameCalls || _runs.GetValueOrDefault(key) >= MaxSameCallsInAll;
     }
 
     /// <summary>Counts a call that ran without an error.</summary>
     public void Ran(string? key)
     {
         if (key is null) return;
-        lock (_gate) _counts[key] = _counts.GetValueOrDefault(key) + 1;
+        lock (_gate)
+        {
+            _counts[key] = _counts.GetValueOrDefault(key) + 1;
+            _runs[key] = _runs.GetValueOrDefault(key) + 1;
+        }
+    }
+
+    /// <summary>A result of this call has been shortened, so that run no longer counts as a repeat.</summary>
+    public void Forgive(string key)
+    {
+        lock (_gate)
+        {
+            if (_counts.GetValueOrDefault(key) > 0) _counts[key]--;
+        }
     }
 }

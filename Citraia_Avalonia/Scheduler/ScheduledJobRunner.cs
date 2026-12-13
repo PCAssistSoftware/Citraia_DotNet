@@ -88,11 +88,12 @@ public class ScheduledJobRunner(
 
         var limits = settings.Scheduler;
         var maxToolRounds = limits.MaxToolRounds;
-        var trimOverTokens = HistoryTrimmer.NormaliseLimit(limits.TrimOverTokens);
+        var trimOverTokens = HistoryTrimmer.NormaliseLimit(limits.ShortenOverTokens);
         var trims = new List<TrimReport>();
         var toolLoopEvents = new List<ToolLoopEvent>();
         var chatClient = chatClientFactory.CreateChatClient(maxToolRounds, trimOverTokens, trim => { lock (trims) trims.Add(trim); },
-            toolLoopEvent => { lock (toolLoopEvents) toolLoopEvents.Add(toolLoopEvent); });
+            toolLoopEvent => { lock (toolLoopEvents) toolLoopEvents.Add(toolLoopEvent); },
+            shortenWhenFull: true); // rather than fail when the model's context window is full
         var stopwatch = Stopwatch.StartNew();
         var usage = TurnUsage.Begin(); // collects what the whole run cost (every model request and tool call), saved with the reply for the usage screen
         // Nobody is watching a job, so a model that repeats the same call is stopped rather than left to loop.

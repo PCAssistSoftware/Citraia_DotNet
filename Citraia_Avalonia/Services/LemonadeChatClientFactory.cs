@@ -44,10 +44,11 @@ public class LemonadeChatClientFactory(AppSettings settings, LemonadeManagementC
     public const int DefaultMaxToolRounds = 40;
 
     /// <param name="maxToolRounds">How many model round-trips the tool-calling loop may make for one request.</param>
-    /// <param name="trimOverTokens">A long unattended run passes a size (in tokens): once the conversation sent to the model is bigger, the results of older tool rounds are shortened (see <see cref="HistoryTrimmer"/>). 0 = never.</param>
+    /// <param name="trimOverTokens">A long unattended run passes a size (in tokens): once the conversation sent to the model is bigger, the results of older tool rounds are shortened (see <see cref="HistoryTrimmer"/>). 0 = no such size.</param>
+    /// <param name="shortenWhenFull">Shorten them too when the server refuses a request as too long, and ask again.</param>
     /// <param name="onTrimmed">Told each time that happens, so the run can say so in its chat.</param>
     /// <param name="onToolLoop">Told when the model had to be stopped from looping on tools (see <see cref="ToolLoopGuardClient"/>), so the run can say so.</param>
-    public IChatClient CreateChatClient(int maxToolRounds = DefaultMaxToolRounds, int trimOverTokens = 0, Action<TrimReport>? onTrimmed = null, Action<ToolLoopEvent>? onToolLoop = null)
+    public IChatClient CreateChatClient(int maxToolRounds = DefaultMaxToolRounds, int trimOverTokens = 0, Action<TrimReport>? onTrimmed = null, Action<ToolLoopEvent>? onToolLoop = null, bool shortenWhenFull = false)
     {
         var options = new OpenAIClientOptions
         {
@@ -78,7 +79,7 @@ public class LemonadeChatClientFactory(AppSettings settings, LemonadeManagementC
             // On the last request the loop allows (and after a run of repeated calls) no tools are offered and the model is told to write its answer.
             .Use(inner => new ToolLoopGuardClient(inner, maxToolRounds, onToolLoop, logger))
             // Innermost, next to the model: it shortens only what is sent, never the messages the loop and the saved chat hold.
-            .Use(inner => new TrimmingChatClient(inner, trimOverTokens, onTrimmed, logger))
+            .Use(inner => new TrimmingChatClient(inner, trimOverTokens, onTrimmed, logger, shortenWhenFull))
             .Build();
     }
 }

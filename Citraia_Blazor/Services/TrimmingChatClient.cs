@@ -9,14 +9,16 @@ namespace CitraiaBlazor.Services;
 public sealed record TrimReport(int Results, int TokensBefore, int TokensAfter);
 
 /// <summary>
-/// Shortening old tool results so a long unattended run does not make the model read an ever-growing conversation.
+/// Shortening old tool results when a long unattended run has grown too big.
 ///
 /// A scheduled job that searches and reads many pages sends the whole conversation back to the model on every round,
 /// including every page it has read so far. After a while that is hundreds of thousands of tokens, and a server that
 /// has to read them again (its saved copy of the earlier part can be lost) takes minutes before it writes a word.
 /// Ported from the Python edition (chats/trimming.py), where a real run reached 230,000 tokens.
 ///
-/// Once the conversation passes a size limit, the results of tool calls from earlier rounds are cut down to their
+/// It is not free (the server reads the conversation again after a cut, and the model loses what was cut), so by
+/// default it happens only when the server refuses a request as too long for the model's context window; a size limit
+/// can also be set. Then the results of tool calls from earlier rounds are cut down to their
 /// first few hundred characters, in one go, and well past the limit (down to about half of it, keeping fewer whole
 /// rounds if that is what it takes) so the next cut is many rounds away: every cut makes the server read the
 /// conversation again. The newest rounds are kept whole, and so are the model's own words, so
@@ -119,6 +121,31 @@ public static class HistoryTrimmer
     }
 
     /// <summary>
+    /// The calls (as <see cref="TurnRepeats"/> knows them) whose results are shortened when the cutoff moves from
+    /// <paramref name="from"/> to <paramref name="upTo"/>.
+    /// </summary>
+    public static IEnumerable<string> ShortenedCalls(IReadOnlyList<ChatMessage> messages, int from, int upTo)
+    {
+        var made = new Dictionary<string, string>(); // call id to the call's key, the latest round winning
+        for (var i = 0; i < upTo && i < messages.Count; i++)
+        {
+            foreach (var content in messages[i].Contents)
+            {
+                if (content is FunctionCallContent call)
+                {
+                    var key = TurnRepeats.KeyFor(call.Name, call.Arguments ?? new Dictionary<string, object?>());
+                    if (key is not null) made[call.CallId] = key;
+                }
+                else if (i >= from && messages[i].Role == ChatRole.Tool && content is FunctionResultContent result
+                    && ResultText(result.Result).Length >= MinTrimChars && made.TryGetValue(result.CallId, out var answered))
+                {
+                    yield return answered;
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// A copy of the messages in which every long tool result before <paramref name="upTo"/> is shortened. The
     /// messages given are never changed; a message with nothing to shorten is passed on as it is.
     /// </summary>
@@ -170,8 +197,9 @@ public static class HistoryTrimmer
 }
 
 /// <summary>
-/// Sits between the tool-calling loop and the model, so it sees every request the loop makes. Once the messages about
-/// to be sent are bigger than the limit it shortens the older tool results (see <see cref="HistoryTrimmer"/>).
+/// Sits between the tool-calling loop and the model, so it sees every request the loop makes. When the server refuses
+/// a request as too long (and, if a limit is set, once the messages about to be sent are bigger than it) it shortens
+/// the older tool results (see <see cref="HistoryTrimmer"/>) and carries on.
 ///
 /// It does this in one batch and then remembers how far it went: results before that point are always sent shortened,
 /// and the point only moves on when the conversation has grown past the limit again. Shortening one more result every
@@ -182,32 +210,44 @@ public sealed class TrimmingChatClient : DelegatingChatClient
     private readonly int _limitTokens;
     private readonly Action<TrimReport>? _onTrimmed;
     private readonly ILogger? _logger;
+    private readonly bool _shortenWhenFull;
     private int _trimmedUpTo; // results before this message index are always sent shortened
 
-    public TrimmingChatClient(IChatClient inner, int limitTokens, Action<TrimReport>? onTrimmed = null, ILogger? logger = null)
+    public TrimmingChatClient(IChatClient inner, int limitTokens, Action<TrimReport>? onTrimmed = null, ILogger? logger = null,
+        bool shortenWhenFull = false)
         : base(inner)
     {
+        _shortenWhenFull = shortenWhenFull;
         _limitTokens = HistoryTrimmer.NormaliseLimit(limitTokens);
         _onTrimmed = onTrimmed;
         _logger = logger;
     }
 
-    private IEnumerable<ChatMessage> Prepare(IEnumerable<ChatMessage> messages)
+    private IReadOnlyList<ChatMessage> Prepare(IReadOnlyList<ChatMessage> messages)
     {
-        if (_limitTokens == 0) return messages;
+        if (_limitTokens == 0 && _trimmedUpTo == 0) return messages;
 
-        var list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
-        var view = HistoryTrimmer.Shorten(list, _trimmedUpTo, out var alreadyShortened);
-        var before = HistoryTrimmer.EstimateTokens(view);
-        if (before <= _limitTokens) return view;
+        var view = HistoryTrimmer.Shorten(messages, _trimmedUpTo, out _);
+        if (_limitTokens == 0 || HistoryTrimmer.EstimateTokens(view) <= _limitTokens) return view;
 
-        var cutoff = HistoryTrimmer.CutoffFor(list, _limitTokens / 2);
-        if (cutoff <= _trimmedUpTo) return view;
+        return ShortenMore(messages, _limitTokens / 2) ?? view;
+    }
 
-        var shortened = HistoryTrimmer.Shorten(list, cutoff, out var nowShortened);
+    /// <summary>Moves the cutoff on so about <paramref name="targetTokens"/> are sent. Null when there is nothing more to shorten.</summary>
+    private List<ChatMessage>? ShortenMore(IReadOnlyList<ChatMessage> messages, int targetTokens)
+    {
+        var from = _trimmedUpTo;
+        var cutoff = HistoryTrimmer.CutoffFor(messages, targetTokens);
+        if (cutoff <= from) return null;
+
+        var before = HistoryTrimmer.EstimateTokens(HistoryTrimmer.Shorten(messages, from, out var alreadyShortened));
+        var shortened = HistoryTrimmer.Shorten(messages, cutoff, out var nowShortened);
         _trimmedUpTo = cutoff;
         var count = nowShortened - alreadyShortened; // the results this batch added to the ones already shortened
-        if (count <= 0) return view;
+        if (count <= 0) return null;
+
+        // The model no longer holds these results, so asking for one of them again is not a repeat.
+        foreach (var call in HistoryTrimmer.ShortenedCalls(messages, from, cutoff)) TurnRepeats.Current?.Forgive(call);
 
         var report = new TrimReport(count, before, HistoryTrimmer.EstimateTokens(shortened));
         _logger?.LogInformation(
@@ -217,17 +257,63 @@ public sealed class TrimmingChatClient : DelegatingChatClient
         return shortened;
     }
 
-    public override Task<ChatResponse> GetResponseAsync(
-        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default) =>
-        base.GetResponseAsync(Prepare(messages), options, cancellationToken);
+    /// <summary>What to send instead after the server refused a request as too long, or null to let the error through.</summary>
+    private List<ChatMessage>? AfterRefusal(Exception error, IReadOnlyList<ChatMessage> messages)
+    {
+        if (!_shortenWhenFull || !ContextOverflow.IsOverflow(error)) return null;
+        var sent = HistoryTrimmer.EstimateTokens(HistoryTrimmer.Shorten(messages, _trimmedUpTo, out _));
+        return ShortenMore(messages, sent / 2);
+    }
+
+    public override async Task<ChatResponse> GetResponseAsync(
+        IEnumerable<ChatMessage> messages, ChatOptions? options = null, CancellationToken cancellationToken = default)
+    {
+        var list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        var sent = Prepare(list);
+        while (true)
+        {
+            try
+            {
+                return await base.GetResponseAsync(sent, options, cancellationToken);
+            }
+            catch (Exception error)
+            {
+                var fewer = AfterRefusal(error, list); // each time shortens something new, so this ends
+                if (fewer is null) throw;
+                sent = fewer;
+            }
+        }
+    }
 
     public override async IAsyncEnumerable<ChatResponseUpdate> GetStreamingResponseAsync(
         IEnumerable<ChatMessage> messages, ChatOptions? options = null,
         [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        await foreach (var update in base.GetStreamingResponseAsync(Prepare(messages), options, cancellationToken))
+        var list = messages as IReadOnlyList<ChatMessage> ?? messages.ToList();
+        var sent = Prepare(list);
+        var again = true;
+        while (again)
         {
-            yield return update;
+            again = false;
+            var started = false; // a reply that has begun to arrive cannot be asked for again
+            await using var updates = base.GetStreamingResponseAsync(sent, options, cancellationToken).GetAsyncEnumerator(cancellationToken);
+            while (true)
+            {
+                try
+                {
+                    if (!await updates.MoveNextAsync()) break;
+                }
+                catch (Exception error) when (!started)
+                {
+                    var fewer = AfterRefusal(error, list);
+                    if (fewer is null) throw;
+                    sent = fewer;
+                    again = true;
+                    break;
+                }
+                started = true;
+                yield return updates.Current;
+            }
         }
     }
 }
