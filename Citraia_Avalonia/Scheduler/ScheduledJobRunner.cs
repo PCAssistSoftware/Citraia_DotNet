@@ -303,6 +303,9 @@ public class ScheduledJobRunner(
 
                 var hint = rawMessage.Contains("exceeds the available context size", StringComparison.OrdinalIgnoreCase)
                     ? "Try loading this model with a larger context size, disabling modules/tools this job doesn't need, or shortening its prompt."
+                    // "CURL error" is Lemonade's own report about the model it runs, so nothing in this app cut it off.
+                    : rawMessage.Contains("CURL error", StringComparison.OrdinalIgnoreCase) && rawMessage.Contains("timeout", StringComparison.OrdinalIgnoreCase)
+                        ? "Lemonade gave up on the model: the reply took longer than Lemonade's own time limit, or the model stalled. If it is only slow, raise global_timeout on the Lemonade server (for example: lemonade config set global_timeout=900)."
                     : isTimeoutFailure
                         ? "This usually means the request grew very large before Lemonade could respond - often a slow or overly broad tool call (e.g. the wrong web search provider pulling in too much content). Check this job's tools/settings, or increase Lemonade's network timeout."
                         : "Check Lemonade is running a real chat model, and that any modules this job depends on (e.g. which web search provider is selected) are configured correctly.";

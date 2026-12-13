@@ -82,6 +82,7 @@ public sealed class ToolLoopGuardClient : DelegatingChatClient
         return message.Role == ChatRole.Tool && results.Count > 0 && results.All(r =>
             ResultText(r.Result) is var text &&
             (text.StartsWith(TurnRepeats.Refusal, StringComparison.Ordinal) ||
+             text.StartsWith(TurnRepeats.FailedRefusal, StringComparison.Ordinal) ||
              text.StartsWith(TurnRepeats.BlockedRefusal, StringComparison.Ordinal)));
     }
 

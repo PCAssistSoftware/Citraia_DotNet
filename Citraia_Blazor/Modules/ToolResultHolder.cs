@@ -150,7 +150,7 @@ public class ToolResultHolder(AppSettings settings)
             if (switchedOff || repeats?.ShouldRefuse(key) == true)
             {
                 Services.TurnUsage.Current?.AddToolCall(Name, failed: true);
-                shortened = switchedOff ? Services.TurnRepeats.BlockedRefusal : Services.TurnRepeats.Refusal;
+                shortened = switchedOff ? Services.TurnRepeats.BlockedRefusal : repeats!.RefusalFor(key);
             }
             else
             {
@@ -170,10 +170,11 @@ public class ToolResultHolder(AppSettings settings)
                 catch (Exception) when (!cancellationToken.IsCancellationRequested)
                 {
                     Services.TurnUsage.Current?.AddToolCall(Name, failed: true); // counted on the usage screen
+                    repeats?.Ran(key, failed: true); // a tool that throws every time must not be called for ever
                     throw;
                 }
                 Services.TurnUsage.Current?.AddToolCall(Name, failed: !ran);
-                if (ran) repeats?.Ran(key);
+                repeats?.Ran(key, failed: !ran);
                 shortened = holder.Shorten(result);
             }
 

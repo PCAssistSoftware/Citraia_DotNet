@@ -8,8 +8,9 @@ namespace CitraiaAvalonia.Services;
 /// A model in a real run asked for the same two searches again and again, got the same results each time, and carried
 /// on until it had used every tool round without ever writing its report. Nobody is watching a job to say "stop
 /// repeating yourself", so a call with exactly the same arguments is run at most twice; a third time it is not run and
-/// the model is told it already has that result. A call that failed does not count, so trying again after an error is
-/// always allowed. Ported from the Python edition (chats/conversation.py).
+/// the model is told it already has that result. A call that failed counts too: one retry is allowed, but a page that
+/// refuses every request would otherwise be asked for again and again. Ported from the Python edition
+/// (chats/conversation.py).
 ///
 /// Like TurnUsage, one belongs to the code that began the run and everything it awaits, so a chat and a job running
 /// together are kept apart. Only the job runner begins one: ordinary chats may repeat a call as often as they like.
@@ -27,6 +28,11 @@ public sealed class TurnRepeats
         "You have already made this exact call and got the same result, so it was not run again. Do not repeat it. " +
         "Use what you already have, or try something different.";
 
+    /// <summary>What the model gets back when it repeats a call that ended in an error.</summary>
+    public const string FailedRefusal =
+        "You have already made this exact call and it failed, so it was not run again. Do not repeat it. Try something " +
+        "different, or carry on without it.";
+
     /// <summary>What the model gets back when it calls a tool that was switched off for repeating.</summary>
     public const string BlockedRefusal =
         "This tool has been switched off for the rest of this task, because the same calls kept being repeated. It was " +
@@ -37,6 +43,7 @@ public sealed class TurnRepeats
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _counts = []; // runs whose result the model still has
     private readonly Dictionary<string, int> _runs = [];   // every run, never taken back
+    private readonly HashSet<string> _failed = [];        // calls whose latest run ended in an error
     private readonly HashSet<string> _switchedOff = [];
     private readonly SortedSet<string> _everSwitchedOff = [];
 
@@ -58,6 +65,7 @@ public sealed class TurnRepeats
         {
             _counts.Clear();
             _runs.Clear();
+            _failed.Clear();
             _switchedOff.Clear();
         }
     }
@@ -111,14 +119,22 @@ public sealed class TurnRepeats
         lock (_gate) return _counts.GetValueOrDefault(key) >= MaxSameCalls || _runs.GetValueOrDefault(key) >= MaxSameCallsInAll;
     }
 
-    /// <summary>Counts a call that ran without an error.</summary>
-    public void Ran(string? key)
+    /// <summary>What to say when <see cref="ShouldRefuse"/> turns a call down.</summary>
+    public string RefusalFor(string? key)
+    {
+        lock (_gate) return key is not null && _failed.Contains(key) ? FailedRefusal : Refusal;
+    }
+
+    /// <summary>Counts a call that was run, whether it worked or failed.</summary>
+    public void Ran(string? key, bool failed = false)
     {
         if (key is null) return;
         lock (_gate)
         {
             _counts[key] = _counts.GetValueOrDefault(key) + 1;
             _runs[key] = _runs.GetValueOrDefault(key) + 1;
+            if (failed) _failed.Add(key);
+            else _failed.Remove(key);
         }
     }
 
