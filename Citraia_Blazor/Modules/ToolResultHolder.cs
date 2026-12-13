@@ -143,10 +143,11 @@ public class ToolResultHolder(AppSettings settings)
             var repeats = Services.TurnRepeats.Current;
             var key = repeats is null ? null : Services.TurnRepeats.KeyFor(Name, arguments);
             object? shortened;
-            if (repeats?.ShouldRefuse(key) == true)
+            var switchedOff = repeats?.IsSwitchedOff(Name) == true;
+            if (switchedOff || repeats?.ShouldRefuse(key) == true)
             {
                 Services.TurnUsage.Current?.AddToolCall(Name, failed: true);
-                shortened = Services.TurnRepeats.Refusal;
+                shortened = switchedOff ? Services.TurnRepeats.BlockedRefusal : Services.TurnRepeats.Refusal;
             }
             else
             {

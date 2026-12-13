@@ -338,6 +338,11 @@ public class ScheduledJobRunner(
             toolCalls: usage.ToolCallsForStorage(), toolCallTimes: usage.ToolCallTimesForStorage(), stats: usage.Close());
         notifier.RaiseSessionUpdated(sessionId);
 
+        if (repeats.EverSwitchedOff is { Count: > 0 } switchedOff)
+        {
+            notes.Add($"Note: the model kept making the same {string.Join(", ", switchedOff)} calls and getting the same results, so that was switched off for the rest of the run and its other tools carried on.");
+        }
+
         if (repeatsStopped)
         {
             notes.Add("Note: the model kept making the same tool calls and getting the same results, so its tools were switched off and it was asked to write its answer from what it had found.");

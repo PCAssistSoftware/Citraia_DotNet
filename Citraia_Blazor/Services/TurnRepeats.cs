@@ -24,10 +24,17 @@ public sealed class TurnRepeats
         "You have already made this exact call and got the same result, so it was not run again. Do not repeat it. " +
         "Use what you already have, or try something different.";
 
+    /// <summary>What the model gets back when it calls a tool that was switched off for repeating.</summary>
+    public const string BlockedRefusal =
+        "This tool has been switched off for the rest of this task, because the same calls kept being repeated. It was " +
+        "not run. Use what you already have, and carry on with your other tools.";
+
     private static readonly AsyncLocal<TurnRepeats?> CurrentTurn = new();
 
     private readonly object _gate = new();
     private readonly Dictionary<string, int> _counts = [];
+    private readonly HashSet<string> _switchedOff = [];
+    private readonly SortedSet<string> _everSwitchedOff = [];
 
     /// <summary>The counter of the run the caller is inside, or null (an ordinary chat), in which case nothing is refused.</summary>
     public static TurnRepeats? Current => CurrentTurn.Value;
@@ -43,7 +50,36 @@ public sealed class TurnRepeats
     /// <summary>Starts the count again, as each new message to the model does.</summary>
     public void Reset()
     {
-        lock (_gate) _counts.Clear();
+        lock (_gate)
+        {
+            _counts.Clear();
+            _switchedOff.Clear();
+        }
+    }
+
+    /// <summary>Which tools are switched off for the message being answered (set by ToolLoopGuardClient).</summary>
+    public void SwitchOff(IEnumerable<string> names)
+    {
+        lock (_gate)
+        {
+            _switchedOff.Clear();
+            foreach (var name in names)
+            {
+                _switchedOff.Add(name);
+                _everSwitchedOff.Add(name);
+            }
+        }
+    }
+
+    public bool IsSwitchedOff(string name)
+    {
+        lock (_gate) return _switchedOff.Contains(name);
+    }
+
+    /// <summary>Every tool that was switched off at any point in the run, so the run can say so.</summary>
+    public IReadOnlyList<string> EverSwitchedOff
+    {
+        get { lock (_gate) return [.. _everSwitchedOff]; }
     }
 
     /// <summary>
