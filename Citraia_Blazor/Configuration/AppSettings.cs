@@ -106,7 +106,7 @@ public class AssistantSettings
     public string SystemPrompt { get; set; } = "You are a helpful local AI assistant running on the user's own machine.";
 
     /// <summary>The most the model may write in one chat reply, counting its thinking too (a scheduled job has its own limit).</summary>
-    public int MaxReplyTokens { get; set; } = 32768;
+    public int MaxReplyTokens { get; set; } = 65536;
 }
 
 public class PersonaSettings
@@ -158,7 +158,7 @@ public class SchedulerSettings
     /// model that thinks at length and then writes a long report needs room
     /// for both, or the report is cut off part way.
     /// </summary>
-    public int MaxOutputTokens { get; set; } = 32768;
+    public int MaxOutputTokens { get; set; } = 65536;
 
     /// <summary>
     /// When a reply is cut off at that limit, the run asks the model to carry

@@ -110,7 +110,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string _memoriesStatusText = "";
 
     [ObservableProperty] private string _systemPrompt = "";
-    [ObservableProperty] private double _maxReplyTokens = 32768;
+    [ObservableProperty] private double _maxReplyTokens = 65536;
 
     // Identity/AboutUser/writing-style, folded into the stable
     // system prompt (MainViewModel.BuildStableSystemPromptText) ahead of
@@ -282,7 +282,7 @@ public partial class SettingsViewModel : ObservableObject
     // the next run): the time limit is shown in minutes, stored in seconds.
     [ObservableProperty] private double _schedulerTimeLimitMinutes = 30;
     [ObservableProperty] private double _schedulerMaxToolRounds = 100;
-    [ObservableProperty] private double _schedulerMaxOutputTokens = 32768;
+    [ObservableProperty] private double _schedulerMaxOutputTokens = 65536;
     [ObservableProperty] private double _schedulerMaxContinuations = 2;
     [ObservableProperty] private double _schedulerShortenOverTokens;
 
