@@ -11,7 +11,7 @@ using CitraiaBlazor.Modules.Coder;
 using CitraiaBlazor.Modules.FileSystem;
 using CitraiaBlazor.Modules.ImageGen;
 using CitraiaBlazor.Modules.Firecrawl;
-using CitraiaBlazor.Modules.Jina;
+using CitraiaBlazor.Modules.Exa;
 using CitraiaBlazor.Modules.Tavily;
 using CitraiaBlazor.Modules.WebReader;
 using CitraiaBlazor.Modules.WebSearch;
@@ -56,7 +56,7 @@ builder.Services.AddSingleton<ConversationCompactionService>();
 // FileWriteApprovalStore are plain singletons; each module wraps one (or,
 // for FileSystemModule, two) of them into a tool set. FileWriteApprovalGate
 // is the Blazor replacement for the desktop editions' modal
-// FileWriteApprovalDialog - see its own doc comment. Jina/Tavily/Firecrawl
+// FileWriteApprovalDialog - see its own doc comment. Exa, Tavily and Firecrawl
 // are registered too, since WebSearchModule/WebReaderModule dispatch to
 // them when WebSearchSettings.Engine selects one.
 builder.Services.AddSingleton<SearXngClient>();
@@ -65,7 +65,7 @@ builder.Services.AddSingleton<WebReaderClient>();
 builder.Services.AddSingleton<PathSandbox>();
 builder.Services.AddSingleton<FileWriteApprovalStore>();
 builder.Services.AddSingleton<FileWriteApprovalGate>();
-builder.Services.AddSingleton<JinaClient>();
+builder.Services.AddSingleton<ExaClient>();
 builder.Services.AddSingleton<TavilyClient>();
 builder.Services.AddSingleton<FirecrawlService>();
 

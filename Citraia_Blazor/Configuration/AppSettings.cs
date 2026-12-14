@@ -65,8 +65,12 @@ public class AppDataSettings
 public class WebSearchSettings
 {
     public string SearXngBaseUrl { get; set; } = "http://localhost:8888/";
-    public string Engine { get; set; } = "SearXNG";
-    public string JinaApiKey { get; set; } = "";
+    private string _engine = "SearXNG";
+
+    // Jina is no longer offered: a settings file that still names it changes to the default.
+    public string Engine { get => _engine; set => _engine = value == "Jina" ? "SearXNG" : value; }
+
+    public string ExaApiKey { get; set; } = "";
     public string TavilyApiKey { get; set; } = "";
     public string FirecrawlApiKey { get; set; } = "";
 }
@@ -230,7 +234,7 @@ public class AppSettings
 
         target.WebSearch.SearXngBaseUrl = WebSearch.SearXngBaseUrl;
         target.WebSearch.Engine = WebSearch.Engine;
-        target.WebSearch.JinaApiKey = WebSearch.JinaApiKey;
+        target.WebSearch.ExaApiKey = WebSearch.ExaApiKey;
         target.WebSearch.TavilyApiKey = WebSearch.TavilyApiKey;
         target.WebSearch.FirecrawlApiKey = WebSearch.FirecrawlApiKey;
 

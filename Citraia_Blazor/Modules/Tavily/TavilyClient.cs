@@ -49,7 +49,7 @@ internal class TavilyExtractResponse
 
 /// <summary>
 /// Talks to Tavily's Search/Extract APIs. Both endpoints are POST with a
-/// JSON body and a Bearer token, unlike SearXNG/Jina's GET+query-string
+/// JSON body and a Bearer token, unlike SearXNG's GET+query-string
 /// shape.
 ///
 /// Ported directly from the VB.NET/WPF Citraia app's Modules\Tavily\TavilyClient.vb.

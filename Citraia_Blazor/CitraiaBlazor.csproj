@@ -49,7 +49,7 @@
          brings it in as part of its own shared framework, confirmed via a
          real NU1510 warning when it was listed explicitly. -->
 
-    <!-- Jina/Tavily/Firecrawl alternate search/read engines - Firecrawl's
+    <!-- Tavily/Firecrawl alternate search/read engines - Firecrawl's
          Crawl capability is a real async job (POST to start, poll to
          completion); the official SDK already solves that polling/pagination
          correctly, same version both other apps use. -->

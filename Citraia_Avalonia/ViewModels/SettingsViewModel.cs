@@ -77,10 +77,10 @@ public partial class SettingsViewModel : ObservableObject
 
     // Alternate search/read engines.
     [ObservableProperty] private string _engine = "SearXNG";
-    [ObservableProperty] private string _jinaApiKey = "";
+    [ObservableProperty] private string _exaApiKey = "";
     [ObservableProperty] private string _tavilyApiKey = "";
     [ObservableProperty] private string _firecrawlApiKey = "";
-    public ObservableCollection<string> EngineOptions { get; } = ["SearXNG", "Jina", "Tavily", "Firecrawl"];
+    public ObservableCollection<string> EngineOptions { get; } = ["SearXNG", "Exa", "Tavily", "Firecrawl"];
 
     [ObservableProperty] private string _allowedRootsText = "";
 
@@ -324,7 +324,7 @@ public partial class SettingsViewModel : ObservableObject
 
         SearXngBaseUrl = _settings.WebSearch.SearXngBaseUrl;
         Engine = _settings.WebSearch.Engine;
-        JinaApiKey = _settings.WebSearch.JinaApiKey;
+        ExaApiKey = _settings.WebSearch.ExaApiKey;
         TavilyApiKey = _settings.WebSearch.TavilyApiKey;
         FirecrawlApiKey = _settings.WebSearch.FirecrawlApiKey;
 
@@ -910,7 +910,7 @@ public partial class SettingsViewModel : ObservableObject
 
         _settings.WebSearch.SearXngBaseUrl = SearXngBaseUrl.Trim();
         _settings.WebSearch.Engine = Engine;
-        _settings.WebSearch.JinaApiKey = JinaApiKey.Trim();
+        _settings.WebSearch.ExaApiKey = ExaApiKey.Trim();
         _settings.WebSearch.TavilyApiKey = TavilyApiKey.Trim();
         _settings.WebSearch.FirecrawlApiKey = FirecrawlApiKey.Trim();
 

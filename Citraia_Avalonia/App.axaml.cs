@@ -13,7 +13,7 @@ using CitraiaAvalonia.Memories;
 using CitraiaAvalonia.Modules.Coder;
 using CitraiaAvalonia.Modules.Firecrawl;
 using CitraiaAvalonia.Modules.ImageGen;
-using CitraiaAvalonia.Modules.Jina;
+using CitraiaAvalonia.Modules.Exa;
 using CitraiaAvalonia.Modules.Tavily;
 using CitraiaAvalonia.Scheduler;
 using CitraiaAvalonia.Modules;
@@ -94,11 +94,11 @@ public partial class App : Application
         builder.Services.AddSingleton<PathSandbox>();
         builder.Services.AddSingleton<FileWriteApprovalStore>();
 
-        // Jina/Tavily/Firecrawl, the alternate search/read
+        // Exa, Tavily and Firecrawl, the alternate search/read
         // engines search_web/read_webpage can be pointed at via
         // WebSearchSettings.Engine, plus Firecrawl's own additive
         // crawl_website tool.
-        builder.Services.AddSingleton<JinaClient>();
+        builder.Services.AddSingleton<ExaClient>();
         builder.Services.AddSingleton<TavilyClient>();
         builder.Services.AddSingleton<FirecrawlService>();
 

@@ -85,8 +85,8 @@
                         <TextBlock Text="SearXNG base URL" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <TextBox Text="{Binding SearXngBaseUrl}" Margin="0,0,0,8" />
 
-                        <TextBlock Text="Jina API key (optional - Reader works without one at a lower rate, Search requires one)" Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
-                        <ctl:SecretTextBox Text="{Binding JinaApiKey}" Margin="0,0,0,8" />
+                        <TextBlock Text="Exa API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                        <ctl:SecretTextBox Text="{Binding ExaApiKey}" Margin="0,0,0,8" />
 
                         <TextBlock Text="Tavily API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <ctl:SecretTextBox Text="{Binding TavilyApiKey}" Margin="0,0,0,8" />

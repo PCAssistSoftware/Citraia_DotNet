@@ -155,13 +155,13 @@
                         Engine
                         <select @bind="_edited.WebSearch.Engine">
                             <option value="SearXNG">SearXNG</option>
-                            <option value="Jina">Jina</option>
+                            <option value="Exa">Exa</option>
                             <option value="Tavily">Tavily</option>
                             <option value="Firecrawl">Firecrawl</option>
                         </select>
                     </label>
                     <label>SearXNG base URL<input @bind="_edited.WebSearch.SearXngBaseUrl" /></label>
-                    <label>Jina API key (optional - Reader works without one at a lower rate, Search requires one)<SecretInput @bind-Value="_edited.WebSearch.JinaApiKey" /></label>
+                    <label>Exa API key<SecretInput @bind-Value="_edited.WebSearch.ExaApiKey" /></label>
                     <label>Tavily API key<SecretInput @bind-Value="_edited.WebSearch.TavilyApiKey" /></label>
                     <label>
                         Firecrawl API key - also enables the crawl_website tool (multi-page site crawl), regardless of which Engine is selected above
@@ -457,7 +457,7 @@
             e.Lemonade.EmbeddingModel = e.Lemonade.EmbeddingModel.Trim();
             e.Lemonade.ApiKey = e.Lemonade.ApiKey.Trim();
             e.WebSearch.SearXngBaseUrl = e.WebSearch.SearXngBaseUrl.Trim();
-            e.WebSearch.JinaApiKey = e.WebSearch.JinaApiKey.Trim();
+            e.WebSearch.ExaApiKey = e.WebSearch.ExaApiKey.Trim();
             e.WebSearch.TavilyApiKey = e.WebSearch.TavilyApiKey.Trim();
             e.WebSearch.FirecrawlApiKey = e.WebSearch.FirecrawlApiKey.Trim();
             e.Assistant.SystemPrompt = string.IsNullOrWhiteSpace(e.Assistant.SystemPrompt) ? new AssistantSettings().SystemPrompt : e.Assistant.SystemPrompt.Trim();

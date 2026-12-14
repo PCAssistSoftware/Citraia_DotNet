@@ -78,7 +78,7 @@
          versions. -->
     <PackageReference Include="Markdown.Avalonia.Tight" Version="12.0.0-a3" />
 
-    <!-- Jina/Tavily/Firecrawl alternate search/read engines.
+    <!-- Tavily/Firecrawl alternate search/read engines.
          Firecrawl's Crawl capability is a real async job (POST to start,
          poll to completion) - the official SDK already solves that
          polling/pagination correctly, same version the WPF app uses. -->

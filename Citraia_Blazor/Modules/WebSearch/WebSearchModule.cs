@@ -1,7 +1,7 @@
 using Microsoft.Extensions.AI;
 using CitraiaBlazor.Configuration;
+using CitraiaBlazor.Modules.Exa;
 using CitraiaBlazor.Modules.Firecrawl;
-using CitraiaBlazor.Modules.Jina;
 using CitraiaBlazor.Modules.Tavily;
 using CitraiaBlazor.Security;
 
@@ -14,24 +14,24 @@ namespace CitraiaBlazor.Modules.WebSearch;
 /// interface the model always sees, but WHICH backend actually answers it
 /// is a swappable Settings choice (WebSearchSettings.Engine, see its own
 /// comment) - trying more providers means adding another case here, never
-/// another tool. SearXNG is the default; Jina, Tavily, and Firecrawl are
-/// the alternatives.
+/// another tool. SearXNG is the default; Exa, Tavily and Firecrawl
+/// are the alternatives.
 ///
 /// Ported directly from the VB.NET/WPF Citraia app's Modules\WebSearch\WebSearchModule.vb.
 /// </summary>
 public class WebSearchModule : IAssistantModule
 {
     private readonly SearXngClient _client;
-    private readonly JinaClient _jinaClient;
+    private readonly ExaClient _exaClient;
     private readonly TavilyClient _tavilyClient;
     private readonly FirecrawlService _firecrawlService;
     private readonly WebSearchSettings _webSearchSettings;
     private readonly ModuleSettings _moduleSettings;
 
-    public WebSearchModule(AppSettings settings, SearXngClient client, JinaClient jinaClient, TavilyClient tavilyClient, FirecrawlService firecrawlService)
+    public WebSearchModule(AppSettings settings, SearXngClient client, ExaClient exaClient, TavilyClient tavilyClient, FirecrawlService firecrawlService)
     {
         _client = client;
-        _jinaClient = jinaClient;
+        _exaClient = exaClient;
         _tavilyClient = tavilyClient;
         _firecrawlService = firecrawlService;
         _webSearchSettings = settings.WebSearch;
@@ -40,7 +40,7 @@ public class WebSearchModule : IAssistantModule
 
     public string Name => "Web search";
     public string ConfigKey => "WebSearch";
-    public string Description => "Searches the web - backend engine (SearXNG, Jina, Tavily, or Firecrawl) is configurable in the Web search Settings section.";
+    public string Description => "Searches the web - backend engine (SearXNG, Exa, Tavily, or Firecrawl) is configurable in the Web search Settings section.";
 
     public bool IsEnabled => _moduleSettings.Enabled.GetValueOrDefault(ConfigKey, false);
 
@@ -71,32 +71,24 @@ public class WebSearchModule : IAssistantModule
     /// <summary>Dispatches to whichever engine WebSearchSettings.Engine currently names - anything unrecognized (including the "SearXNG" default) falls through to the original SearXNG path.</summary>
     private Task<string> SearchAsync(string query, string? timeRange = null) => _webSearchSettings.Engine switch
     {
-        "Jina" => SearchViaJinaAsync(query),
+        "Exa" => SearchViaExaAsync(query),
         "Tavily" => SearchViaTavilyAsync(query),
         "Firecrawl" => SearchViaFirecrawlAsync(query),
         _ => SearchViaSearXngAsync(query, timeRange),
     };
 
-    /// <summary>
-    /// Jina's Search API already returns clean, LLM-ready text and throws
-    /// its own clear message on failure (see JinaClient's own SendAsync) -
-    /// none of SearXNG's unresponsive-engines/timeRange-retry logic below
-    /// applies here, there's just nothing SearXNG-specific to do. timeRange
-    /// isn't passed through - Jina's Search API wasn't confirmed to support
-    /// an equivalent, and guessing at an undocumented parameter isn't worth
-    /// the risk of silently breaking every query.
-    /// </summary>
-    private async Task<string> SearchViaJinaAsync(string query)
+    /// <summary>Via ExaClient, which formats the results and throws its own clear message on failure. timeRange isn't passed through.</summary>
+    private async Task<string> SearchViaExaAsync(string query)
     {
-        var content = await _jinaClient.SearchAsync(query, CancellationToken.None);
+        var content = await _exaClient.SearchAsync(query, CancellationToken.None);
         return UntrustedContentSanitizer.Sanitize(content);
     }
 
     /// <summary>
     /// Tavily's own formatting (TavilyClient.SearchAsync already builds the
     /// "Answer: ..." + results text) is already LLM-ready, and it throws
-    /// its own clear message on failure - same reasoning as the Jina path.
-    /// timeRange isn't passed through here either - Tavily has its own
+    /// its own clear message on failure, so none of the SearXNG retry logic
+    /// below applies. timeRange isn't passed through - Tavily has its own
     /// "topic"/"time_range" concept per its docs, but it isn't wired up
     /// here.
     /// </summary>
@@ -106,7 +98,7 @@ public class WebSearchModule : IAssistantModule
         return UntrustedContentSanitizer.Sanitize(content);
     }
 
-    /// <summary>Via the official Firecrawl SDK (FirecrawlService) - same reasoning as the Jina/Tavily paths, its own formatting is already clean and it throws its own clear message on failure.</summary>
+    /// <summary>Via the official Firecrawl SDK (FirecrawlService) - same reasoning as the Tavily path, its own formatting is already clean and it throws its own clear message on failure.</summary>
     private async Task<string> SearchViaFirecrawlAsync(string query)
     {
         var content = await _firecrawlService.SearchAsync(query, CancellationToken.None);
