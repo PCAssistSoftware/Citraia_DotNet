@@ -74,12 +74,12 @@ public partial class ExaClient
         return result?.Results is { Count: > 0 } results ? Format(results) : $"No results for '{query}'.";
     }
 
-    // "site:example.com" written into a query. Exa does not read it as an operator: it takes the sites as a list of
-    // their own, so they are moved there and the tool works the same way whichever service answers.
+    // "site:example.com" written into a query. Exa and Context.dev do not read it as an operator: they take the sites
+    // as a list of their own, so they are moved there and the tool works the same way whichever service answers.
     [GeneratedRegex(@"(?<!\S)site:(\S+)", RegexOptions.IgnoreCase)]
     private static partial Regex SiteOperator();
 
-    private static (string Words, List<string> Sites) SplitSites(string query)
+    internal static (string Words, List<string> Sites) SplitSites(string query)
     {
         var sites = SiteOperator().Matches(query)
             .Select(m => Regex.Replace(m.Groups[1].Value, "^https?://", "", RegexOptions.IgnoreCase).TrimEnd('/'))

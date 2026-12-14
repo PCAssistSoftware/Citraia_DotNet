@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using CitraiaBlazor.Configuration;
+using CitraiaBlazor.Modules.ContextDev;
 using CitraiaBlazor.Modules.Exa;
 using CitraiaBlazor.Modules.Firecrawl;
 using CitraiaBlazor.Modules.Tavily;
@@ -14,8 +15,8 @@ namespace CitraiaBlazor.Modules.WebSearch;
 /// interface the model always sees, but WHICH backend actually answers it
 /// is a swappable Settings choice (WebSearchSettings.Engine, see its own
 /// comment) - trying more providers means adding another case here, never
-/// another tool. SearXNG is the default; Exa, Tavily and Firecrawl
-/// are the alternatives.
+/// another tool. SearXNG is the default; Exa, Context.dev, Tavily and
+/// Firecrawl are the alternatives.
 ///
 /// Ported directly from the VB.NET/WPF Citraia app's Modules\WebSearch\WebSearchModule.vb.
 /// </summary>
@@ -23,15 +24,17 @@ public class WebSearchModule : IAssistantModule
 {
     private readonly SearXngClient _client;
     private readonly ExaClient _exaClient;
+    private readonly ContextClient _contextClient;
     private readonly TavilyClient _tavilyClient;
     private readonly FirecrawlService _firecrawlService;
     private readonly WebSearchSettings _webSearchSettings;
     private readonly ModuleSettings _moduleSettings;
 
-    public WebSearchModule(AppSettings settings, SearXngClient client, ExaClient exaClient, TavilyClient tavilyClient, FirecrawlService firecrawlService)
+    public WebSearchModule(AppSettings settings, SearXngClient client, ExaClient exaClient, ContextClient contextClient, TavilyClient tavilyClient, FirecrawlService firecrawlService)
     {
         _client = client;
         _exaClient = exaClient;
+        _contextClient = contextClient;
         _tavilyClient = tavilyClient;
         _firecrawlService = firecrawlService;
         _webSearchSettings = settings.WebSearch;
@@ -40,7 +43,7 @@ public class WebSearchModule : IAssistantModule
 
     public string Name => "Web search";
     public string ConfigKey => "WebSearch";
-    public string Description => "Searches the web - backend engine (SearXNG, Exa, Tavily, or Firecrawl) is configurable in the Web search Settings section.";
+    public string Description => "Searches the web - backend engine (SearXNG, Exa, Context.dev, Tavily, or Firecrawl) is configurable in the Web search Settings section.";
 
     public bool IsEnabled => _moduleSettings.Enabled.GetValueOrDefault(ConfigKey, false);
 
@@ -72,6 +75,7 @@ public class WebSearchModule : IAssistantModule
     private Task<string> SearchAsync(string query, string? timeRange = null) => _webSearchSettings.Engine switch
     {
         "Exa" => SearchViaExaAsync(query),
+        "Context.dev" => SearchViaContextAsync(query, timeRange),
         "Tavily" => SearchViaTavilyAsync(query),
         "Firecrawl" => SearchViaFirecrawlAsync(query),
         _ => SearchViaSearXngAsync(query, timeRange),
@@ -81,6 +85,13 @@ public class WebSearchModule : IAssistantModule
     private async Task<string> SearchViaExaAsync(string query)
     {
         var content = await _exaClient.SearchAsync(query, CancellationToken.None);
+        return UntrustedContentSanitizer.Sanitize(content);
+    }
+
+    /// <summary>Via ContextClient, which formats the results and throws its own clear message on failure.</summary>
+    private async Task<string> SearchViaContextAsync(string query, string? timeRange)
+    {
+        var content = await _contextClient.SearchAsync(query, timeRange, CancellationToken.None);
         return UntrustedContentSanitizer.Sanitize(content);
     }
 

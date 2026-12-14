@@ -35,7 +35,7 @@ The feature lists below describe the editions as they were when WPF and Avalonia
 - **WPF**: Windows and the .NET 10 runtime
 - **Avalonia / Blazor**: the .NET 10 SDK to build and run from source (or the runtime to run a published build) on Windows, Linux or macOS
 - **Avalonia on Linux**: the WebKitGTK libraries for the avatar (on Ubuntu or Debian: `sudo apt install libgtk-3-0 libwebkit2gtk-4.1-0 libsoup-3.0-0`). Windows uses WebView2, which comes with Windows 11; macOS uses its own WebKit.
-- Optional, per module you want to use: a web search/read engine (self-hosted [SearXNG](https://docs.searxng.org/), or an API key for Exa, Tavily or Firecrawl), an MCP server (e.g. Postmark for email - needs Node.js for `npx`-based servers)
+- Optional, per module you want to use: a web search/read engine (self-hosted [SearXNG](https://docs.searxng.org/), or an API key for Exa, Context.dev, Tavily or Firecrawl), an MCP server (e.g. Postmark for email - needs Node.js for `npx`-based servers)
 
 ## The three editions
 
@@ -119,7 +119,7 @@ Settings -> Persona lets the assistant "learn" who it's talking to - a standing 
 
 Every capability beyond the core chat is a self-contained module, independently enabled/disabled in Settings -> Modules. A disabled module's tools are never offered to the model at all. Currently:
 
-- Web search - searches the web via a swappable engine (SearXNG, Exa, Tavily, or Firecrawl; the archived WPF edition has Jina and no Exa); the API key boxes (here and under Lemonade) show dots, with an eye button to see what you typed
+- Web search - searches the web via a swappable engine (SearXNG, Exa, Context.dev, Tavily, or Firecrawl; the archived WPF edition has Jina and neither Exa nor Context.dev); the API key boxes (here and under Lemonade) show dots, with an eye button to see what you typed
 - Web reader - fetches and reads a specific web page's text via the same swappable engine, with real SSRF protection when using direct fetch; also exposes a multi-page site crawl (up to 30 pages, following internal links) when a Firecrawl API key is configured
 - File system access - reads and writes files in specific sandboxed folders only, with an approval dialog before any write
 - Coder - code-aware search/read/edit tools over the same sandboxed folders, with syntax-checked edits

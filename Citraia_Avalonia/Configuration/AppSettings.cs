@@ -71,6 +71,7 @@ public class WebSearchSettings
     public string Engine { get => _engine; set => _engine = value == "Jina" ? "SearXNG" : value; }
 
     public string ExaApiKey { get; set; } = "";
+    public string ContextApiKey { get; set; } = "";
     public string TavilyApiKey { get; set; } = "";
     public string FirecrawlApiKey { get; set; } = "";
 }
@@ -242,6 +243,7 @@ public class AppSettings
         target.WebSearch.SearXngBaseUrl = WebSearch.SearXngBaseUrl;
         target.WebSearch.Engine = WebSearch.Engine;
         target.WebSearch.ExaApiKey = WebSearch.ExaApiKey;
+        target.WebSearch.ContextApiKey = WebSearch.ContextApiKey;
         target.WebSearch.TavilyApiKey = WebSearch.TavilyApiKey;
         target.WebSearch.FirecrawlApiKey = WebSearch.FirecrawlApiKey;
 

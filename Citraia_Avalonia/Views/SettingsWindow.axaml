@@ -88,6 +88,9 @@
                         <TextBlock Text="Exa API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <ctl:SecretTextBox Text="{Binding ExaApiKey}" Margin="0,0,0,8" />
 
+                        <TextBlock Text="Context.dev API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                        <ctl:SecretTextBox Text="{Binding ContextApiKey}" Margin="0,0,0,8" />
+
                         <TextBlock Text="Tavily API key" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <ctl:SecretTextBox Text="{Binding TavilyApiKey}" Margin="0,0,0,8" />
 
