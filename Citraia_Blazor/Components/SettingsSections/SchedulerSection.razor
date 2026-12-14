@@ -3,12 +3,16 @@
 @using CitraiaBlazor.Scheduler
 @using CitraiaBlazor.Services
 @using CitraiaBlazor.Configuration
+@using CitraiaBlazor.Mcp
+@using CitraiaBlazor.Modules
 @inject SchedulerRepository Repository
 @inject SchedulerModule SchedulerModule
 @inject LemonadeManagementClient ManagementClient
 @inject AppSettings LiveSettings
 @inject AppSettingsStore SettingsStore
 @inject RunningJobTracker RunningJobs
+@inject ModuleRegistry Modules
+@inject McpServerRepository McpServers
 
 <div class="scheduler-page">
     <p class="scheduler-intro">
@@ -134,6 +138,32 @@
                     <input type="checkbox" checked="@job.AllowUnattendedTools" @onchange="e => SetUnattended(job, (bool)e.Value!)" />
                     Allow tools that normally ask permission to run without asking
                 </label>
+                <details class="job-tools">
+                    <summary>@ToolSummary(job)</summary>
+                    <div class="job-tool-list">
+                        @foreach (var choice in _toolChoices)
+                        {
+                            <label>
+                                <input type="checkbox" checked="@(!job.ToolsOff.Contains(choice.Key))" @onchange="e => SetTool(job, choice.Key, (bool)e.Value!)" />
+                                @choice.Label
+                            </label>
+                        }
+                    </div>
+                    <p class="limit-help">Untick what this job does not need: fewer tools are quicker for the model to read and harder to get wrong. Only what is switched on in Settings is listed. Unticking Memory also keeps your saved memories out of the job. Changes are saved at once.</p>
+                    @if (_toolChoices.Any(c => c.Key is "WebSearch" or "WebReader"))
+                    {
+                        <label class="job-engine">
+                            Search and page-reading service for this job
+                            <select value="@job.SearchEngine" @onchange="e => SetSearchEngine(job, e.Value?.ToString() ?? string.Empty)">
+                                <option value="">As set in Settings (@LiveSettings.WebSearch.Engine)</option>
+                                @foreach (var engine in SearchEngines)
+                                {
+                                    <option value="@engine">@engine</option>
+                                }
+                            </select>
+                        </label>
+                    }
+                </details>
                 @if (RunningJobs.Find(job.Id) is { } runningNow)
                 {
                     <div class="job-running-since">@RunningJobTracker.StartedText(runningNow)</div>
@@ -270,6 +300,7 @@
     private void RefreshJobs()
     {
         _jobs = Repository.ListJobs();
+        _toolChoices = Modules.JobToolList(McpServers.ListServers().Where(s => s.IsEnabled).Select(s => (s.Id, s.Name)));
         _edits.Clear();
         foreach (var job in _jobs)
         {
@@ -328,6 +359,29 @@
         {
             _statusText = $"Couldn't schedule that: {ex.Message}. Use a standard 5-field cron expression, e.g. '0 19 * * 5' for 7pm every Friday, interpreted in your own local timezone.";
         }
+    }
+
+    private static readonly string[] SearchEngines = ["SearXNG", "Exa", "Context.dev", "Tavily", "Firecrawl"];
+
+    private List<(string Key, string Label)> _toolChoices = [];
+
+    private static string ToolSummary(ScheduledJob job)
+    {
+        var text = job.ToolsOff.Count == 0 ? "Tools this job can use" : "Tools this job can use (some left out)";
+        return job.SearchEngine.Length == 0 ? text : $"{text}, searches with {job.SearchEngine}";
+    }
+
+    private void SetTool(ScheduledJob job, string key, bool on)
+    {
+        if (on) job.ToolsOff.Remove(key);
+        else job.ToolsOff.Add(key);
+        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine);
+    }
+
+    private void SetSearchEngine(ScheduledJob job, string engine)
+    {
+        job.SearchEngine = engine;
+        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine);
     }
 
     private void SetUnattended(ScheduledJob job, bool allow)

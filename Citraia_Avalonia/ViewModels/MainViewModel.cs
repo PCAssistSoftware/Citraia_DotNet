@@ -47,6 +47,9 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     private readonly List<ChatMessage> _history = [];
     private readonly Dictionary<string, int> _modelContextWindows = new(StringComparer.OrdinalIgnoreCase);
 
+    // The size each loaded model was actually started with, which can be less than its largest.
+    private readonly Dictionary<string, int> _loadedContextSizes = new(StringComparer.OrdinalIgnoreCase);
+
     // Which downloaded models Lemonade's own /v1/models labels
     // "vision", populated alongside _modelContextWindows in InitializeAsync.
     // Kept separate rather than folded into that same dictionary since a
@@ -712,6 +715,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         try
         {
             var health = await _managementClient.GetHealthAsync(cancellationToken);
+            NoteLoadedSizes(health);
             var alreadyLoaded = health?.ModelLoaded;
             _selectedModel = !string.IsNullOrWhiteSpace(alreadyLoaded) && AvailableModels.Contains(alreadyLoaded)
                 ? alreadyLoaded!
@@ -723,7 +727,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         }
         OnPropertyChanged(nameof(SelectedModel));
         OnPropertyChanged(nameof(SelectedModelRow));
-        ContextUsageMax = _modelContextWindows.GetValueOrDefault(SelectedModel, 0);
+        ContextUsageMax = ContextSizeFor(SelectedModel);
 
         RefreshSessions();
         var mostRecent = Sessions.FirstOrDefault();
@@ -791,7 +795,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                 GroupedAvailableModels.Add(new ModelSelectorRow { IsHeader = false, DisplayText = modelId, ModelId = modelId });
             }
 
-            await _managementClient.GetHealthAsync(cancellationToken);
+            NoteLoadedSizes(await _managementClient.GetHealthAsync(cancellationToken));
 
             // Reaching this line means both requests just succeeded, so
             // Lemonade is genuinely reachable - set back to True here, not
@@ -808,7 +812,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             }
             OnPropertyChanged(nameof(SelectedModelRow));
 
-            ContextUsageMax = _modelContextWindows.GetValueOrDefault(SelectedModel, 0);
+            ContextUsageMax = ContextSizeFor(SelectedModel);
 
             // Only refresh the displayed text if it was already showing a
             // real number (i.e. a turn has actually happened this chat) -
@@ -1294,6 +1298,34 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     [ObservableProperty]
     private string _modelLoadingText = "";
 
+    private int ContextSizeFor(string model) =>
+        _loadedContextSizes.TryGetValue(model, out var loaded) ? loaded : _modelContextWindows.GetValueOrDefault(model, 0);
+
+    private void NoteLoadedSizes(LemonadeHealthInfo? health)
+    {
+        if (health is null) return;
+        _loadedContextSizes.Clear();
+        foreach (var model in health.AllModelsLoaded)
+        {
+            if (model.RecipeOptions?.CtxSize is int size and > 0) _loadedContextSizes[model.ModelName] = size;
+        }
+    }
+
+    /// <summary>Asks what is loaded now, for a model loaded by the last message or by a switch.</summary>
+    private async Task RefreshContextSizeAsync()
+    {
+        try
+        {
+            NoteLoadedSizes(await _managementClient.GetHealthAsync(CancellationToken.None));
+        }
+        catch
+        {
+            return; // the next health check will pick it up
+        }
+        ContextUsageMax = ContextSizeFor(SelectedModel);
+        ContextUsageText = FormatContextUsageText();
+    }
+
     private async void SwitchModelFireAndForget(string modelName)
     {
         IsBusy = true;
@@ -1312,8 +1344,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             await _managementClient.LoadModelAsync(modelName, CancellationToken.None);
             StatusText = "";
             ModelLoadingText = "";
-            ContextUsageMax = _modelContextWindows.GetValueOrDefault(modelName, 0);
-            ContextUsageText = FormatContextUsageText();
+            await RefreshContextSizeAsync();
         }
         catch (Exception ex)
         {
@@ -1567,6 +1598,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         QueuedStripText = null;
         _lastTurnCompleted = false;
         await SendCoreAsync();
+        await RefreshContextSizeAsync(); // the model may only have been loaded by this message
         await AfterTurnAsync();
     }
 

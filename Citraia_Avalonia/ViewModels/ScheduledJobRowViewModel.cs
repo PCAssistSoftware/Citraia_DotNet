@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace CitraiaAvalonia.ViewModels;
@@ -38,6 +39,22 @@ public partial class ScheduledJobRowViewModel : ObservableObject
     private bool _allowUnattendedTools;
 
     public Action<bool>? PersistAllowUnattendedTools { get; set; }
+
+    /// <summary>The modules and MCP servers this job may use, one tick box each.</summary>
+    public ObservableCollection<JobToolChoiceViewModel> ToolChoices { get; } = [];
+
+    /// <summary>"As set in Settings (...)" first, then each search service.</summary>
+    public List<string> SearchEngineChoices { get; set; } = [];
+
+    /// <summary>Whether this job can search or read pages, so the service choice means something.</summary>
+    public bool HasSearch { get; set; }
+
+    [ObservableProperty]
+    private string _selectedSearchEngine = "";
+
+    public Action? PersistToolChoices { get; set; }
+
+    partial void OnSelectedSearchEngineChanged(string value) => PersistToolChoices?.Invoke();
 
     public ScheduledJobRowViewModel(string id, string name, string cronExpressionText, string prompt, string modelId, string lastRunDisplay, string nextRunDisplay, bool isEnabled)
     {

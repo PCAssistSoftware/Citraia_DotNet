@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Microsoft.Extensions.AI;
+using CitraiaBlazor.Services;
 using ModelContextProtocol.Client;
 using CitraiaBlazor.Configuration;
 using CitraiaBlazor.Modules;
@@ -244,6 +245,7 @@ public class McpModule(AppSettings settings, McpServerRepository repository, ILo
         {
             if (!servers.TryGetValue(entry.ServerId, out var config) || config.DisabledTools.Contains(entry.Tool.Name)) continue;
             if (IsHiddenByOwnSearch(entry.Tool.Name)) continue;
+            if (JobToolChoices.IsOff(JobToolChoices.McpPrefix + entry.ServerId)) continue;
             yield return new AskingFunction(entry.Tool, entry.ServerId, entry.ServerName, this);
         }
     }

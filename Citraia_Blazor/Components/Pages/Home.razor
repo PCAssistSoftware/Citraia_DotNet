@@ -869,6 +869,9 @@
     private DotNetObjectReference<Home>? _selfReference;
 
     private readonly Dictionary<string, int> _modelContextWindows = new(StringComparer.OrdinalIgnoreCase);
+
+    // The size each loaded model was actually started with, which can be less than its largest.
+    private readonly Dictionary<string, int> _loadedContextSizes = new(StringComparer.OrdinalIgnoreCase);
     private string _selectedModel = "";
     private string _currentSessionId = "";
     private string _inputText = "";
@@ -1596,7 +1599,7 @@
                     && !string.Equals(m, Settings.Lemonade.EmbeddingModel, StringComparison.OrdinalIgnoreCase))
                 ?? _availableModels[0];
         }
-        _contextUsageMax = _modelContextWindows.GetValueOrDefault(_selectedModel, 0);
+        _contextUsageMax = ContextSizeFor(_selectedModel);
         _modelBeforePick = _selectedModel;
 
         RefreshFolders();
@@ -1646,6 +1649,7 @@
             health = await ManagementClient.GetHealthAsync(cancellationToken);
             _isHealthy = string.Equals(health?.Status, "ok", StringComparison.OrdinalIgnoreCase) || health is not null;
             _lastHealthCheckError = null;
+            NoteLoadedSizes(health);
 
             var models = await ManagementClient.ListDownloadedModelsAsync(cancellationToken);
             // Chat models first, then Image, Embedding, other - not just
@@ -1662,7 +1666,7 @@
 
             if (!string.IsNullOrEmpty(_selectedModel))
             {
-                _contextUsageMax = _modelContextWindows.GetValueOrDefault(_selectedModel, 0);
+                _contextUsageMax = ContextSizeFor(_selectedModel);
             }
         }
         catch (Exception ex)
@@ -1692,6 +1696,7 @@
             _isHealthy = string.Equals(health?.Status, "ok", StringComparison.OrdinalIgnoreCase) || health is not null;
             _lastHealthCheckError = null;
             _avatar?.SetModelReady(IsSelectedModelLoaded(health));
+            NoteLoadedSizes(health);
         }
         catch (Exception ex)
         {
@@ -1699,6 +1704,33 @@
             _lastHealthCheckError = ex.Message;
             _avatar?.SetModelReady(false);
         }
+    }
+
+    private int ContextSizeFor(string model) =>
+        _loadedContextSizes.TryGetValue(model, out var loaded) ? loaded : _modelContextWindows.GetValueOrDefault(model, 0);
+
+    private void NoteLoadedSizes(LemonadeHealthInfo? health)
+    {
+        if (health is null) return;
+        _loadedContextSizes.Clear();
+        foreach (var model in health.AllModelsLoaded)
+        {
+            if (model.RecipeOptions?.CtxSize is int size and > 0) _loadedContextSizes[model.ModelName] = size;
+        }
+    }
+
+    /// <summary>Asks what is loaded now, for a model loaded by the last message or by a switch.</summary>
+    private async Task RefreshContextSizeAsync()
+    {
+        try
+        {
+            NoteLoadedSizes(await ManagementClient.GetHealthAsync(CancellationToken.None));
+        }
+        catch
+        {
+            return; // the next health check will pick it up
+        }
+        _contextUsageMax = ContextSizeFor(_selectedModel);
     }
 
     private bool IsSelectedModelLoaded(LemonadeHealthInfo? health) =>
@@ -2127,7 +2159,7 @@
         {
             _modelLoadError = $"Failed to load {_selectedModel}: {ex.Message}";
         }
-        _contextUsageMax = _modelContextWindows.GetValueOrDefault(_selectedModel, 0);
+        await RefreshContextSizeAsync();
         _isLoadingModel = false;
         StateHasChanged();
     }
@@ -2429,6 +2461,7 @@
         _steeringHandedOver = null;
         _lastTurnCompleted = false;
         await SendCoreAsync();
+        await RefreshContextSizeAsync(); // the model may only have been loaded by this message
         await AfterTurnAsync();
     }
 

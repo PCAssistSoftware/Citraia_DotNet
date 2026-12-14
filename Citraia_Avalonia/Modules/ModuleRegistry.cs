@@ -1,5 +1,6 @@
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
+using CitraiaAvalonia.Services;
 
 namespace CitraiaAvalonia.Modules;
 
@@ -65,14 +66,29 @@ public class ModuleRegistry(IEnumerable<IAssistantModule> modules, ILogger<Modul
     /// </summary>
     public List<AITool> GetEnabledTools()
     {
-        var tools = _modules.Where(m => m.IsEnabled).SelectMany(m => m.GetTools()).Select(t => resultHolder.Wrap(t, ReadReferencedFile)).ToList();
+        var tools = InPlay().SelectMany(m => m.GetTools()).Select(t => resultHolder.Wrap(t, ReadReferencedFile)).ToList();
         if (tools.Count > 0) tools.Add(resultHolder.ReadMoreTool);
         return tools;
     }
 
+    /// <summary>Switched on, and not left out by the scheduled job that is running (which can only narrow this).</summary>
+    private IEnumerable<IAssistantModule> InPlay() => _modules.Where(m => m.IsEnabled && !JobToolChoices.IsOff(m.ConfigKey));
+
+    /// <summary>What a job's form can tick: each switched-on module that has tools, then each MCP server that is on.</summary>
+    public List<(string Key, string Label)> JobToolList(IEnumerable<(string Id, string Name)> mcpServers)
+    {
+        var choices = _modules.Where(m => m.IsEnabled && m.ConfigKey != "Mcp" && m.GetTools().Any())
+            .Select(m => (m.ConfigKey, m.Name)).ToList();
+        if (_modules.Any(m => m.IsEnabled && m.ConfigKey == "Mcp"))
+        {
+            choices.AddRange(mcpServers.Select(s => (JobToolChoices.McpPrefix + s.Id, "MCP: " + s.Name)));
+        }
+        return choices;
+    }
+
     /// <summary>The whole text of the file a {{file:...}} argument names, from whichever enabled module reads files.</summary>
     public string ReadReferencedFile(string path) =>
-        _modules.Where(m => m.IsEnabled).Select(m => m.ReadReferencedFile(path)).FirstOrDefault(c => c is not null)
+        InPlay().Select(m => m.ReadReferencedFile(path)).FirstOrDefault(c => c is not null)
         ?? throw new FileReferenceException("Files cannot be read while the File system module is switched off.");
 
     /// <summary>

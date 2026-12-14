@@ -746,6 +746,34 @@ public partial class SettingsViewModel : ObservableObject
         return $" - {job.LastStatus}{took}";
     }
 
+    private void AddToolChoices(ScheduledJobRowViewModel row, ScheduledJob job)
+    {
+        var servers = _mcpServerRepository.ListServers().Where(s => s.IsEnabled).Select(s => (s.Id, s.Name));
+        foreach (var (key, label) in _moduleRegistry.JobToolList(servers))
+        {
+            row.ToolChoices.Add(new JobToolChoiceViewModel(key, label, !job.ToolsOff.Contains(key)));
+        }
+
+        var asInSettings = $"As set in Settings ({_liveSettings.WebSearch.Engine})";
+        row.SearchEngineChoices = [asInSettings, "SearXNG", "Exa", "Context.dev", "Tavily", "Firecrawl"];
+        row.HasSearch = row.ToolChoices.Any(c => c.Key is "WebSearch" or "WebReader");
+        row.SelectedSearchEngine = job.SearchEngine.Length == 0 ? asInSettings : job.SearchEngine;
+
+        // A choice about something switched off just now has no tick box, so it is kept as it was.
+        var notListed = job.ToolsOff.Where(key => row.ToolChoices.All(c => c.Key != key)).ToList();
+        void Save()
+        {
+            if (row.SelectedSearchEngine is null) return; // the drop-down reports nothing while the list is redrawn
+            _schedulerRepository.SetToolChoices(
+                row.Id,
+                notListed.Concat(row.ToolChoices.Where(c => !c.IsOn).Select(c => c.Key)),
+                row.SelectedSearchEngine == asInSettings ? "" : row.SelectedSearchEngine);
+        }
+
+        foreach (var choice in row.ToolChoices) choice.Changed = Save;
+        row.PersistToolChoices = Save;
+    }
+
     private ScheduledJobRowViewModel ToScheduledJobRowViewModel(ScheduledJob job)
     {
         var row = new ScheduledJobRowViewModel(
@@ -761,6 +789,7 @@ public partial class SettingsViewModel : ObservableObject
         row.PersistIsEnabled = isEnabled => _schedulerRepository.SetEnabled(row.Id, isEnabled);
         row.AllowUnattendedTools = job.AllowUnattendedTools;
         row.PersistAllowUnattendedTools = allow => _schedulerRepository.SetAllowUnattendedTools(row.Id, allow);
+        AddToolChoices(row, job);
         return row;
     }
 

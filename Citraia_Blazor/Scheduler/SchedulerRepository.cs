@@ -1,3 +1,4 @@
+using System.Text.Json;
 using CitraiaBlazor.Data;
 
 namespace CitraiaBlazor.Scheduler;
@@ -28,6 +29,15 @@ public class ScheduledJob
     /// refused in this job's runs unless this is on, which says "I accept that this runs them unattended".
     /// </summary>
     public bool AllowUnattendedTools { get; set; }
+
+    /// <summary>
+    /// What this job does without: module keys, and "mcp:" + id for one MCP server. Listing what is off, not what is
+    /// on, means a job with nothing listed gets every tool that is switched on, including ones added later.
+    /// </summary>
+    public HashSet<string> ToolsOff { get; set; } = [];
+
+    /// <summary>The search and page-reading service for this job; "" = the one in Settings.</summary>
+    public string SearchEngine { get; set; } = "";
 }
 
 /// <summary>
@@ -93,6 +103,17 @@ public class SchedulerRepository(AppDatabase database)
         command.ExecuteNonQuery();
     }
 
+    public void SetToolChoices(string id, IEnumerable<string> toolsOff, string searchEngine)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "UPDATE ScheduledJobs SET ToolsOffJson = @off, SearchEngine = @engine WHERE Id = @id;";
+        command.Parameters.AddWithValue("@off", JsonSerializer.Serialize(toolsOff.Order()));
+        command.Parameters.AddWithValue("@engine", searchEngine);
+        command.Parameters.AddWithValue("@id", id);
+        command.ExecuteNonQuery();
+    }
+
     /// <summary>Called by the poller right after a job fires - records when it ran, how it ended, how long it took, and when it's due next (null if the schedule has no future occurrence).</summary>
     public void RecordRun(string id, DateTime ranAt, DateTime? nextRunAt, string status, double seconds)
     {
@@ -121,7 +142,7 @@ public class SchedulerRepository(AppDatabase database)
         var results = new List<ScheduledJob>();
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds, AllowUnattendedTools FROM ScheduledJobs ORDER BY CreatedAt ASC;";
+        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds, AllowUnattendedTools, ToolsOffJson, SearchEngine FROM ScheduledJobs ORDER BY CreatedAt ASC;";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -139,6 +160,8 @@ public class SchedulerRepository(AppDatabase database)
                 LastStatus = reader.IsDBNull(9) ? null : reader.GetString(9),
                 LastDurationSeconds = reader.IsDBNull(10) ? null : reader.GetDouble(10),
                 AllowUnattendedTools = reader.GetInt32(11) != 0,
+                ToolsOff = JsonSerializer.Deserialize<HashSet<string>>(reader.GetString(12)) ?? [],
+                SearchEngine = reader.GetString(13),
             });
         }
         return results;

@@ -568,6 +568,27 @@
                                             <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).SchedulerAvailableModels}" SelectedItem="{Binding ModelId}" HorizontalAlignment="Left" MinWidth="200" />
                                             <CheckBox IsChecked="{Binding AllowUnattendedTools}" Content="Allow tools that normally ask permission to run without asking" FontSize="12"
                                                       ToolTip.Tip="Nobody is there to answer a permission question in a scheduled run, so tools that normally ask (for example MCP servers that send email) are refused unless you switch this on. Do that only for a job you trust." />
+                                            <Expander Header="Tools this job can use" HorizontalAlignment="Stretch" FontSize="12">
+                                                <StackPanel Spacing="6">
+                                                    <ItemsControl ItemsSource="{Binding ToolChoices}">
+                                                        <ItemsControl.ItemsPanel>
+                                                            <ItemsPanelTemplate>
+                                                                <WrapPanel />
+                                                            </ItemsPanelTemplate>
+                                                        </ItemsControl.ItemsPanel>
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate x:DataType="vm:JobToolChoiceViewModel">
+                                                                <CheckBox IsChecked="{Binding IsOn}" Content="{Binding Label}" Margin="0,0,14,0" />
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                    <TextBlock Text="Untick what this job does not need: fewer tools are quicker for the model to read and harder to get wrong. Only what is switched on in Settings is listed. Unticking Memory also keeps your saved memories out of the job. Changes are saved at once." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
+                                                    <StackPanel Spacing="3" IsVisible="{Binding HasSearch}">
+                                                        <TextBlock Text="Search and page-reading service for this job" Foreground="{DynamicResource TextMuted}" />
+                                                        <ComboBox ItemsSource="{Binding SearchEngineChoices}" SelectedItem="{Binding SelectedSearchEngine}" HorizontalAlignment="Left" MinWidth="200" />
+                                                    </StackPanel>
+                                                </StackPanel>
+                                            </Expander>
                                             <TextBlock Text="{Binding RunningDisplay}" IsVisible="{Binding IsRunning}" Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold" />
                                             <TextBlock Text="{Binding LastRunDisplay, StringFormat='Last run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />
                                             <TextBlock Text="{Binding NextRunDisplay, StringFormat='Next run: {0}'}" Foreground="{DynamicResource TextMuted}" FontSize="11" />

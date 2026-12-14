@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using CitraiaBlazor.Services;
 using CitraiaBlazor.Configuration;
 using CitraiaBlazor.Modules.ContextDev;
 using CitraiaBlazor.Modules.Firecrawl;
@@ -90,7 +91,7 @@ public class WebReaderModule : IAssistantModule
     }
 
     /// <summary>Dispatches to whichever engine WebSearchSettings.Engine currently names - anything unrecognized (including the "SearXNG" default, which has no reading capability of its own) falls through to the original Direct-fetch path.</summary>
-    private Task<string> ReadPageAsync(string url) => _webSearchSettings.Engine switch
+    private Task<string> ReadPageAsync(string url) => (JobToolChoices.SearchEngine ?? _webSearchSettings.Engine) switch
     {
         "Context.dev" => ReadPageViaContextAsync(url),
         "Tavily" => ReadPageViaTavilyAsync(url),

@@ -86,6 +86,10 @@ public class ScheduledJobRunner(
         var choice = await ChooseModelAsync(job, cancellationToken);
         using var running = runningJobs.Start(job.Name, choice.Model ?? (string.IsNullOrWhiteSpace(job.ModelId) ? settings.Lemonade.ChatModel : job.ModelId), job.Id);
 
+        // The job's own tool choices, for everything this run awaits.
+        using var toolChoices = JobToolChoices.Begin(job.ToolsOff, job.SearchEngine);
+        var usesMemory = !JobToolChoices.IsOff("Memory"); // left out, the job neither reads nor learns memories
+
         var limits = settings.Scheduler;
         var maxToolRounds = limits.MaxToolRounds;
         var trimOverTokens = HistoryTrimmer.NormaliseLimit(limits.ShortenOverTokens);
@@ -122,8 +126,8 @@ public class ScheduledJobRunner(
         // Same pinned-facts + relevance-searched-against-the-prompt shape as
         // a normal chat turn's system prompt - a scheduled run benefits
         // from the same "learned about the user" context a live chat would.
-        var relevantMemoriesText = await memoryService.GetRelevantMemoriesTextAsync(job.Prompt, cancellationToken);
-        var pinnedFactsText = memoryService.GetPinnedFactsText();
+        var relevantMemoriesText = usesMemory ? await memoryService.GetRelevantMemoriesTextAsync(job.Prompt, cancellationToken) : "";
+        var pinnedFactsText = usesMemory ? memoryService.GetPinnedFactsText() : "";
 
         var systemSections = new List<string> { SystemPrompt, TimeAwareness.BuildTimeAwarenessText() };
         if (trimOverTokens > 0) systemSections.Add(TrimmingNote);
@@ -377,7 +381,7 @@ public class ScheduledJobRunner(
         // for facts.
         try
         {
-            if (!jobFailed)
+            if (!jobFailed && usesMemory)
             {
                 using var extractionTimeoutCts = new CancellationTokenSource(TimeSpan.FromSeconds(60));
                 await memoryService.ExtractAndSaveFactsAsync(job.Prompt, replyText, extractionTimeoutCts.Token);

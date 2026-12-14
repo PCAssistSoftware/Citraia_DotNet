@@ -1,4 +1,5 @@
 using Microsoft.Extensions.AI;
+using CitraiaBlazor.Services;
 using CitraiaBlazor.Configuration;
 using CitraiaBlazor.Modules.ContextDev;
 using CitraiaBlazor.Modules.Exa;
@@ -72,7 +73,7 @@ public class WebSearchModule : IAssistantModule
     }
 
     /// <summary>Dispatches to whichever engine WebSearchSettings.Engine currently names - anything unrecognized (including the "SearXNG" default) falls through to the original SearXNG path.</summary>
-    private Task<string> SearchAsync(string query, string? timeRange = null) => _webSearchSettings.Engine switch
+    private Task<string> SearchAsync(string query, string? timeRange = null) => (JobToolChoices.SearchEngine ?? _webSearchSettings.Engine) switch
     {
         "Exa" => SearchViaExaAsync(query),
         "Context.dev" => SearchViaContextAsync(query, timeRange),
