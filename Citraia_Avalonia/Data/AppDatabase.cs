@@ -255,6 +255,7 @@ public class AppDatabase
         AddColumnIfMissing(connection, "Messages", "OutputTokens", "INTEGER NULL");
         AddColumnIfMissing(connection, "Messages", "TokensPerSecond", "REAL NULL");
         AddColumnIfMissing(connection, "Messages", "TimeToFirstToken", "REAL NULL");
+        AddColumnIfMissing(connection, "Messages", "ReplySeconds", "REAL NULL"); // how long the whole reply took, tools included
         Exec(connection, "CREATE INDEX IF NOT EXISTS IX_Messages_Usage ON Messages(CreatedAt) WHERE InputTokens IS NOT NULL;");
         AddColumnIfMissing(connection, "Folders", "IsCollapsed", "INTEGER NOT NULL DEFAULT 0");
 

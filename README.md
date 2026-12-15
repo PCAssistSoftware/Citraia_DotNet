@@ -97,7 +97,8 @@ then browse to `http://localhost:5031`. **There is no login**, so only bind it t
 - Health indicator for whether Lemonade is reachable, with auto-reconnect
 - Live Lemonade log viewer, streaming the server's own logs in real time
 - Per-turn and per-session stats - tokens in/out, tokens/sec, time-to-first-token, running context-usage bar - plus a Lemonade server card showing how busy the server is (processor, graphics and memory)
-- Usage screen - tokens and speed over time, per model and per tool, from every request the app has saved
+- Usage screen - tokens and speed over time, average reply times, per model and per tool, from every request the app has saved
+- Reply time - how long each reply took (tools included) in the Stats panel's Last reply card, with an Active time total for the chat, and the average per model on the usage screen
 - Real tool-call outcomes shown as a genuine success/fail per call, with the actual error on hover if it failed
 - Image analysis - attach an image to a vision-capable model
 - Date dividers with hover timestamps; hover over a tool badge to see when its calls ran (to the second)

@@ -21,6 +21,7 @@ public class StoredChatMessage
     public int? OutputTokens { get; set; }
     public double? TokensPerSecond { get; set; }
     public double? TimeToFirstToken { get; set; }
+    public double? ReplySeconds { get; set; } // how long the whole reply took (null on older rows)
 }
 
 public class FolderSummary
@@ -74,9 +75,9 @@ public class ChatSessionRepository(AppDatabase database)
         {
             command.CommandText = """
                 INSERT INTO Messages (SessionId, Role, Content, ReasoningContent, ToolCalls, ToolCallTimes, CreatedAt,
-                                      Model, InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken)
+                                      Model, InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ReplySeconds)
                 VALUES (@sessionId, @role, @content, @reasoningContent, @toolCalls, @toolCallTimes, @now,
-                        @model, @inputTokens, @outputTokens, @tokensPerSecond, @timeToFirstToken);
+                        @model, @inputTokens, @outputTokens, @tokensPerSecond, @timeToFirstToken, @replySeconds);
                 """;
             command.Parameters.AddWithValue("@sessionId", sessionId);
             command.Parameters.AddWithValue("@role", role);
@@ -90,6 +91,7 @@ public class ChatSessionRepository(AppDatabase database)
             command.Parameters.AddWithValue("@outputTokens", stats is null ? DBNull.Value : stats.OutputTokens);
             command.Parameters.AddWithValue("@tokensPerSecond", stats is null ? DBNull.Value : stats.TokensPerSecond);
             command.Parameters.AddWithValue("@timeToFirstToken", stats is null ? DBNull.Value : stats.TimeToFirstToken);
+            command.Parameters.AddWithValue("@replySeconds", stats is null || stats.ReplySeconds <= 0 ? DBNull.Value : stats.ReplySeconds);
             command.ExecuteNonQuery();
         }
 
@@ -407,7 +409,8 @@ public class ChatSessionRepository(AppDatabase database)
         command.CommandText = """
             SELECT m.CreatedAt, m.SessionId, s.Title, m.Model, m.InputTokens, m.OutputTokens, m.TokensPerSecond, m.TimeToFirstToken,
                    EXISTS (SELECT 1 FROM SessionTags st JOIN Tags t ON t.Id = st.TagId
-                           WHERE st.SessionId = s.Id AND t.Name = 'scheduled') AS Scheduled
+                           WHERE st.SessionId = s.Id AND t.Name = 'scheduled') AS Scheduled,
+                   m.ReplySeconds
             FROM Messages m
             JOIN Sessions s ON s.Id = m.SessionId
             WHERE m.InputTokens IS NOT NULL
@@ -425,7 +428,8 @@ public class ChatSessionRepository(AppDatabase database)
                 reader.IsDBNull(5) ? 0 : reader.GetInt32(5),
                 reader.IsDBNull(6) ? 0 : reader.GetDouble(6),
                 reader.IsDBNull(7) ? 0 : reader.GetDouble(7),
-                reader.GetInt32(8) != 0));
+                reader.GetInt32(8) != 0,
+                reader.IsDBNull(9) ? 0 : reader.GetDouble(9)));
         }
         return results;
     }
@@ -474,7 +478,7 @@ public class ChatSessionRepository(AppDatabase database)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Role, Content, ReasoningContent, CreatedAt, ToolCalls,
-                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ToolCallTimes FROM Messages
+                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ToolCallTimes, ReplySeconds FROM Messages
             WHERE SessionId = @sessionId
             ORDER BY Id ASC;
             """;
@@ -495,6 +499,7 @@ public class ChatSessionRepository(AppDatabase database)
                 TokensPerSecond = reader.IsDBNull(7) ? null : reader.GetDouble(7),
                 TimeToFirstToken = reader.IsDBNull(8) ? null : reader.GetDouble(8),
                 ToolCallTimes = reader.IsDBNull(9) ? null : reader.GetString(9),
+                ReplySeconds = reader.IsDBNull(10) ? null : reader.GetDouble(10),
             });
         }
 

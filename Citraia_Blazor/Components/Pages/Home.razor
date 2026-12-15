@@ -453,6 +453,7 @@
                         <div class="stat-tile"><span class="stat-number accent">@_lastOutputTokens.ToString("N0")</span><span class="stat-caption">Output tokens</span></div>
                         <div class="stat-tile"><span class="stat-number accent">@_lastTokensPerSecond.ToString("0.0")</span><span class="stat-caption">Tokens / sec</span></div>
                         <div class="stat-tile"><span class="stat-number accent">@_lastTimeToFirstToken.ToString("0.00")s</span><span class="stat-caption">Time to first token</span></div>
+                        <div class="stat-tile"><span class="stat-number accent">@(_lastReplySeconds > 0 ? CitraiaBlazor.Scheduler.RunDuration.FormatReply(_lastReplySeconds) : "-")</span><span class="stat-caption">Reply time</span></div>
                     </div>
                 </div>
 
@@ -461,6 +462,7 @@
                     <div class="stat-grid">
                         <div class="stat-tile"><span class="stat-number success">@_sessionTotalInputTokens.ToString("N0")</span><span class="stat-caption">Total input</span></div>
                         <div class="stat-tile"><span class="stat-number success">@_sessionTotalOutputTokens.ToString("N0")</span><span class="stat-caption">Total output</span></div>
+                        <div class="stat-tile"><span class="stat-number success">@(_sessionActiveSeconds > 0 ? CitraiaBlazor.Scheduler.RunDuration.FormatReply(_sessionActiveSeconds) : "-")</span><span class="stat-caption">Active time</span></div>
                     </div>
                 </div>
 
@@ -970,6 +972,8 @@
     private int _lastOutputTokens;
     private double _lastTokensPerSecond;
     private double _lastTimeToFirstToken;
+    private double _lastReplySeconds;        // how long the last reply took, tools included (0 when not recorded)
+    private double _sessionActiveSeconds;    // the replies of this chat added together, so idle hours do not count
     private int _sessionTotalInputTokens;
     private int _sessionTotalOutputTokens;
     private bool _isToolsSentOpen;
@@ -1975,6 +1979,8 @@
         _compactionCount = 0;
         _sessionTotalInputTokens = 0;
         _sessionTotalOutputTokens = 0;
+        _lastReplySeconds = 0;
+        _sessionActiveSeconds = 0;
         _openMenuSessionId = null;
 
         // _history[0] is always reserved for the system message - seeded
@@ -2920,11 +2926,17 @@
         if (!hadError)
         {
             _history.Add(new ChatMessage(ChatRole.Assistant, replyText));
+            var turnStats = usage.Close();
             SessionRepository.SaveMessage(_currentSessionId, ChatRole.Assistant.Value, replyText,
                 reasoningContent: fullReasoning.Length > 0 ? fullReasoning.ToString() : null,
                 toolCalls: assistantMessage.ToolCalls.Count > 0 ? string.Join(",", assistantMessage.ToolCalls.Select(t => t.SerializeForStorage())) : null,
                 toolCallTimes: ToolCallTimesForStorage(assistantMessage.ToolCalls),
-                stats: usage.Close());
+                stats: turnStats);
+            if (turnStats is { ReplySeconds: > 0 })
+            {
+                _lastReplySeconds = turnStats.ReplySeconds;
+                _sessionActiveSeconds += turnStats.ReplySeconds;
+            }
         }
 
         // Auto-tag sidebar refresh. "scheduled" tagging is done in
@@ -3142,6 +3154,8 @@
         _lastOutputTokens = last?.OutputTokens ?? 0;
         _lastTokensPerSecond = last?.TokensPerSecond ?? 0;
         _lastTimeToFirstToken = last?.TimeToFirstToken ?? 0;
+        _lastReplySeconds = last?.ReplySeconds ?? 0;
+        _sessionActiveSeconds = withStats.Sum(m => m.ReplySeconds ?? 0);
         _sessionTotalInputTokens = withStats.Sum(m => m.InputTokens ?? 0);
         _sessionTotalOutputTokens = withStats.Sum(m => m.OutputTokens ?? 0);
     }

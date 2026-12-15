@@ -70,9 +70,9 @@ public class ChatSessionRepository(AppDatabase database)
         {
             command.CommandText = """
                 INSERT INTO Messages (SessionId, Role, Content, ReasoningContent, ToolCalls, ToolCallTimes, CreatedAt,
-                                      Model, InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken)
+                                      Model, InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ReplySeconds)
                 VALUES (@sessionId, @role, @content, @reasoningContent, @toolCalls, @toolCallTimes, @now,
-                        @model, @inputTokens, @outputTokens, @tokensPerSecond, @timeToFirstToken);
+                        @model, @inputTokens, @outputTokens, @tokensPerSecond, @timeToFirstToken, @replySeconds);
                 """;
             command.Parameters.AddWithValue("@sessionId", sessionId);
             command.Parameters.AddWithValue("@role", role);
@@ -86,6 +86,7 @@ public class ChatSessionRepository(AppDatabase database)
             command.Parameters.AddWithValue("@outputTokens", stats is null ? DBNull.Value : stats.OutputTokens);
             command.Parameters.AddWithValue("@tokensPerSecond", stats is null ? DBNull.Value : stats.TokensPerSecond);
             command.Parameters.AddWithValue("@timeToFirstToken", stats is null ? DBNull.Value : stats.TimeToFirstToken);
+            command.Parameters.AddWithValue("@replySeconds", stats is null || stats.ReplySeconds <= 0 ? DBNull.Value : stats.ReplySeconds);
             command.ExecuteNonQuery();
         }
 
@@ -403,7 +404,8 @@ public class ChatSessionRepository(AppDatabase database)
         command.CommandText = """
             SELECT m.CreatedAt, m.SessionId, s.Title, m.Model, m.InputTokens, m.OutputTokens, m.TokensPerSecond, m.TimeToFirstToken,
                    EXISTS (SELECT 1 FROM SessionTags st JOIN Tags t ON t.Id = st.TagId
-                           WHERE st.SessionId = s.Id AND t.Name = 'scheduled') AS Scheduled
+                           WHERE st.SessionId = s.Id AND t.Name = 'scheduled') AS Scheduled,
+                   m.ReplySeconds
             FROM Messages m
             JOIN Sessions s ON s.Id = m.SessionId
             WHERE m.InputTokens IS NOT NULL
@@ -421,9 +423,20 @@ public class ChatSessionRepository(AppDatabase database)
                 reader.IsDBNull(5) ? 0 : reader.GetInt32(5),
                 reader.IsDBNull(6) ? 0 : reader.GetDouble(6),
                 reader.IsDBNull(7) ? 0 : reader.GetDouble(7),
-                reader.GetInt32(8) != 0));
+                reader.GetInt32(8) != 0,
+                reader.IsDBNull(9) ? 0 : reader.GetDouble(9)));
         }
         return results;
+    }
+
+    /// <summary>How long the replies of one chat took added together (the chat's "active time"); 0 when none was recorded.</summary>
+    public double SumReplySeconds(string sessionId)
+    {
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText = "SELECT COALESCE(SUM(ReplySeconds), 0) FROM Messages WHERE SessionId = @sessionId;";
+        command.Parameters.AddWithValue("@sessionId", sessionId);
+        return Convert.ToDouble(command.ExecuteScalar() ?? 0);
     }
 
     /// <summary>

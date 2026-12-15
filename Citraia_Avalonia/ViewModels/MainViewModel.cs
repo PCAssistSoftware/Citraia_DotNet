@@ -182,6 +182,24 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     [ObservableProperty]
     private double _lastReplyTimeToFirstToken;
 
+    /// <summary>How long the last reply took, tools included ("-" when not recorded).</summary>
+    [ObservableProperty]
+    private string _lastReplyTimeText = "-";
+
+    /// <summary>The replies of this chat added together, so hours spent away from it do not count ("-" when none).</summary>
+    [ObservableProperty]
+    private string _sessionActiveTimeText = "-";
+
+    private double _sessionActiveSeconds;
+
+    private static string FormatReplyTime(double seconds) => seconds > 0 ? Scheduler.RunDuration.FormatReply(seconds) : "-";
+
+    private void SetSessionActiveSeconds(double seconds)
+    {
+        _sessionActiveSeconds = seconds;
+        SessionActiveTimeText = FormatReplyTime(seconds);
+    }
+
     [ObservableProperty]
     private int _sessionTotalInputTokens;
 
@@ -1054,6 +1072,8 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         ContextUsageText = "";
         SessionTotalInputTokens = 0;
         SessionTotalOutputTokens = 0;
+        LastReplyTimeText = "-";
+        SetSessionActiveSeconds(0);
         RightPanelToolCalls = [];
 
         _isLoadingKnowledgeBaseSelection = true;
@@ -1205,6 +1225,8 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         ContextUsageText = "";
         SessionTotalInputTokens = 0;
         SessionTotalOutputTokens = 0;
+        LastReplyTimeText = "-";
+        SetSessionActiveSeconds(_sessionRepository.SumReplySeconds(sessionId));
         RightPanelToolCalls = [];
 
         var attachedKbId = _sessionRepository.GetAttachedKnowledgeBase(sessionId) ?? "";
@@ -2030,11 +2052,17 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             var replyText = fullReply.ToString();
             assistantBubble.GeneratedImagePath = TryExtractGeneratedImagePath(replyText);
             _history.Add(new ChatMessage(ChatRole.Assistant, replyText));
+            var turnStats = usage.Close();
             _sessionRepository.SaveMessage(_currentSessionId, ChatRole.Assistant.Value, replyText,
                 reasoningContent: fullReasoning.Length > 0 ? fullReasoning.ToString() : null,
                 toolCalls: assistantBubble.ToolCalls.Count > 0 ? ToolCallResult.SerializeForStorage(assistantBubble.ToolCalls) : null,
                 toolCallTimes: ToolCallResult.SerializeTimesForStorage(assistantBubble.ToolCalls),
-                stats: usage.Close());
+                stats: turnStats);
+            if (turnStats is { ReplySeconds: > 0 })
+            {
+                LastReplyTimeText = FormatReplyTime(turnStats.ReplySeconds);
+                SetSessionActiveSeconds(_sessionActiveSeconds + turnStats.ReplySeconds);
+            }
             RefreshSessions();
 
             // Auto-tagging - marks a deliberate, notable action worth being

@@ -14,4 +14,7 @@ public static class RunDuration
         if (minutes > 0) return $"{minutes} min {secs} s";
         return $"{secs} s";
     }
+
+    /// <summary>For a reply: as <see cref="Format"/>, but a very quick one reads "under 1 s" rather than "0 s".</summary>
+    public static string FormatReply(double seconds) => seconds < 0.5 ? "under 1 s" : Format(seconds);
 }

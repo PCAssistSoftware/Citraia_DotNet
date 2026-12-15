@@ -47,6 +47,7 @@
                 <div class="usage-tile"><span class="usage-number">@UsageReports.Compact(totals.OutputTokens)</span><span class="usage-caption">Tokens out</span></div>
                 <div class="usage-tile"><span class="usage-number">@(totals.TokensPerSecond > 0 ? $"{totals.TokensPerSecond:0} tok/s" : "-")</span><span class="usage-caption">Average speed</span></div>
                 <div class="usage-tile"><span class="usage-number">@(totals.TimeToFirstToken > 0 ? $"{totals.TimeToFirstToken:0.0} s" : "-")</span><span class="usage-caption">Average first token</span></div>
+                <div class="usage-tile"><span class="usage-number">@(totals.ReplySeconds > 0 ? CitraiaBlazor.Scheduler.RunDuration.FormatReply(totals.ReplySeconds) : "-")</span><span class="usage-caption">Average reply time</span></div>
             </div>
 
             <h3>Tokens per @_report.BucketKind</h3>
@@ -116,7 +117,7 @@
 
             <h3>By model</h3>
             <table class="usage-table">
-                <thead><tr><th>Model</th><th>Replies</th><th>Tokens in</th><th>Tokens out</th><th>Avg tok/s</th><th>Avg first token</th><th>Slowest start</th></tr></thead>
+                <thead><tr><th>Model</th><th>Replies</th><th>Tokens in</th><th>Tokens out</th><th>Avg tok/s</th><th>Avg first token</th><th>Avg reply time</th><th>Slowest start</th></tr></thead>
                 <tbody>
                     @foreach (var row in _report.Models)
                     {
@@ -127,6 +128,7 @@
                             <td>@row.Totals.OutputTokens.ToString("N0")</td>
                             <td>@(row.Totals.TokensPerSecond > 0 ? row.Totals.TokensPerSecond.ToString("0") : "-")</td>
                             <td>@(row.Totals.TimeToFirstToken > 0 ? $"{row.Totals.TimeToFirstToken:0.0} s" : "-")</td>
+                            <td>@(row.Totals.ReplySeconds > 0 ? CitraiaBlazor.Scheduler.RunDuration.FormatReply(row.Totals.ReplySeconds) : "-")</td>
                             <td>@(row.SlowestStart > 0 ? $"{row.SlowestStart:0.0} s" : "-")</td>
                         </tr>
                     }
@@ -168,7 +170,7 @@
             }
 
             <p class="usage-note">Tokens in is what the model had to process for each request; the part of the conversation it had already stored is not counted again. A reply that uses tools takes several requests, and the numbers for one reply add them all up.</p>
-            <p class="usage-note">Speed is averaged by how long each answer was, so a long answer counts for more than a short one. Speed and first-token time come from Lemonade after each request, so two things running at the same moment can be mixed up.</p>
+            <p class="usage-note">Speed is averaged by how long each answer was, so a long answer counts for more than a short one. Speed and first-token time come from Lemonade after each request, so two things running at the same moment can be mixed up. Reply time is how long a whole reply took, tools included; replies saved before it was recorded are left out of that average.</p>
             @if (_report.AvailableModels.Contains(UsageReports.UnknownModel))
             {
                 <p class="usage-note">The model's name and the numbers have been saved since this screen was added; earlier replies are listed as '@UsageReports.UnknownModel' where they have numbers at all. Their tool calls are still counted in the tools table.</p>

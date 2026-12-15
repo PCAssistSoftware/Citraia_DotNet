@@ -2,7 +2,7 @@ using Microsoft.Extensions.AI;
 namespace CitraiaAvalonia.Services;
 
 /// <summary>The numbers for one finished turn (a chat reply, or a whole scheduled job run), added up over every model request it made.</summary>
-public sealed record TurnStats(string? Model, int InputTokens, int OutputTokens, double TokensPerSecond, double TimeToFirstToken);
+public sealed record TurnStats(string? Model, int InputTokens, int OutputTokens, double TokensPerSecond, double TimeToFirstToken, double ReplySeconds = 0);
 
 /// <summary>
 /// Collects the numbers behind one turn while it runs, so they can be saved with the reply and shown on the usage screen.
@@ -15,6 +15,7 @@ public sealed class TurnUsage
     private static readonly AsyncLocal<TurnUsage?> CurrentTurn = new();
 
     private readonly object _gate = new();
+    private readonly System.Diagnostics.Stopwatch _clock = System.Diagnostics.Stopwatch.StartNew(); // how long the whole turn takes, tools included
     private bool _closed;
     private string? _model;
     private int _requests;
@@ -90,7 +91,7 @@ public sealed class TurnUsage
         lock (_gate)
         {
             _closed = true;
-            return _requests == 0 ? null : new TurnStats(_model, _inputTokens, _outputTokens, _tokensPerSecond, _timeToFirstToken);
+            return _requests == 0 ? null : new TurnStats(_model, _inputTokens, _outputTokens, _tokensPerSecond, _timeToFirstToken, _clock.Elapsed.TotalSeconds);
         }
     }
 }

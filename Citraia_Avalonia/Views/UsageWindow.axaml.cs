@@ -98,13 +98,14 @@ public partial class UsageWindow : Window
         AddTile("Tokens out", UsageReports.Compact(totals.OutputTokens));
         AddTile("Average speed", totals.TokensPerSecond > 0 ? $"{totals.TokensPerSecond:0} tok/s" : "-");
         AddTile("Average first token", totals.TimeToFirstToken > 0 ? $"{totals.TimeToFirstToken:0.0} s" : "-");
+        AddTile("Average reply time", totals.ReplySeconds > 0 ? Scheduler.RunDuration.FormatReply(totals.ReplySeconds) : "-");
 
         TokensTitle.Text = $"Tokens per {report.BucketKind}";
         TokenChart.Buckets = report.Buckets;
         SpeedChart.Buckets = report.Buckets;
 
         FillTable(ModelsHost,
-            ["Model", "Replies", "Tokens in", "Tokens out", "Avg tok/s", "Avg first token", "Slowest start"],
+            ["Model", "Replies", "Tokens in", "Tokens out", "Avg tok/s", "Avg first token", "Avg reply time", "Slowest start"],
             report.Models.Select(r => new[]
             {
                 r.Model,
@@ -113,6 +114,7 @@ public partial class UsageWindow : Window
                 r.Totals.OutputTokens.ToString("N0"),
                 r.Totals.TokensPerSecond > 0 ? r.Totals.TokensPerSecond.ToString("0") : "-",
                 r.Totals.TimeToFirstToken > 0 ? $"{r.Totals.TimeToFirstToken:0.0} s" : "-",
+                r.Totals.ReplySeconds > 0 ? Scheduler.RunDuration.FormatReply(r.Totals.ReplySeconds) : "-",
                 r.SlowestStart > 0 ? $"{r.SlowestStart:0.0} s" : "-",
             }).ToList());
 
@@ -151,6 +153,7 @@ public partial class UsageWindow : Window
         NotesHost.Children.Clear();
         NotesHost.Children.Add(Note("Tokens in is what the model had to process for each request; the part of the conversation it had already stored is not counted again. A reply that uses tools takes several requests, and the numbers for one reply add them all up."));
         NotesHost.Children.Add(Note("Speed is averaged by how long each answer was, so a long answer counts for more than a short one. Speed and first-token time come from Lemonade after each request, so two things running at the same moment can be mixed up."));
+        NotesHost.Children.Add(Note("Reply time is how long a whole reply took, tools included; replies saved before it was recorded are left out of that average."));
         if (report.AvailableModels.Contains(UsageReports.UnknownModel))
         {
             NotesHost.Children.Add(Note($"The model's name and the numbers have been saved since this screen was added; earlier replies are listed as '{UsageReports.UnknownModel}' where they have numbers at all. Their tool calls are still counted in the tools table."));

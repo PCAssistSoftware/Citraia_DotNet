@@ -12,12 +12,13 @@ public sealed record UsageRequest(
     int OutputTokens,
     double TokensPerSecond,
     double TimeToFirstToken,
-    bool Scheduled);             // the chat was made by a scheduled job
+    bool Scheduled,              // the chat was made by a scheduled job
+    double ReplySeconds = 0);    // how long the whole reply took; 0 when it was not recorded
 
 /// <summary>One tool call and whether it failed.</summary>
 public sealed record ToolUse(DateTime At, string Name, bool Failed, string? Model, bool Scheduled);
 
-public sealed record UsageTotals(int Requests, long InputTokens, long OutputTokens, double TokensPerSecond, double TimeToFirstToken);
+public sealed record UsageTotals(int Requests, long InputTokens, long OutputTokens, double TokensPerSecond, double TimeToFirstToken, double ReplySeconds = 0);
 
 /// <summary>One bar of the chart: a day, a week or a month.</summary>
 public sealed record UsageBucket(DateOnly Start, string Label, long InputTokens, long OutputTokens, double TokensPerSecond);
@@ -65,12 +66,14 @@ public static class UsageReports
         var weight = timed.Sum(r => (long)r.OutputTokens);
         var speed = weight > 0 ? timed.Sum(r => r.TokensPerSecond * r.OutputTokens) / weight : 0;
         var waits = requests.Where(r => r.TimeToFirstToken > 0).Select(r => r.TimeToFirstToken).ToList();
+        var replies = requests.Where(r => r.ReplySeconds > 0).Select(r => r.ReplySeconds).ToList();
         return new UsageTotals(
             requests.Count,
             requests.Sum(r => (long)r.InputTokens),
             requests.Sum(r => (long)r.OutputTokens),
             speed,
-            waits.Count > 0 ? waits.Average() : 0);
+            waits.Count > 0 ? waits.Average() : 0,
+            replies.Count > 0 ? replies.Average() : 0);
     }
 
     /// <summary>Charting by day, week or month, whichever keeps the chart readable for a span of this length.</summary>
