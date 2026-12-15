@@ -16,6 +16,7 @@ using CitraiaAvalonia.Modules.ImageGen;
 using CitraiaAvalonia.Modules.ContextDev;
 using CitraiaAvalonia.Modules.Exa;
 using CitraiaAvalonia.Modules.Tavily;
+using CitraiaAvalonia.Prompts;
 using CitraiaAvalonia.Scheduler;
 using CitraiaAvalonia.Modules;
 using CitraiaAvalonia.Modules.FileSystem;
@@ -82,6 +83,7 @@ public partial class App : Application
         builder.Services.AddSingleton<EmbeddingClientFactory>();
         builder.Services.AddSingleton<MemoryRepository>();
         builder.Services.AddSingleton<MemoryService>();
+        builder.Services.AddSingleton<PromptRepository>();
         builder.Services.AddSingleton<SlashCommands>();
         builder.Services.AddSingleton<ConversationCompactionService>();
 
@@ -193,6 +195,7 @@ public partial class App : Application
 
         var database = _host.Services.GetRequiredService<AppDatabase>();
         database.EnsureCreated();
+        _host.Services.GetRequiredService<PromptRepository>().SeedStartersOnce(); // the first run only: a deleted starter stays deleted
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {

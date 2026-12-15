@@ -27,7 +27,7 @@ Keeping four editions in step is not practical, so from November 2026 only two a
 - **Blazor** is kept as the .NET edition, to keep up with Microsoft's AI libraries. It gets fixes when a Lemonade release changes something, and new features when they are worth bringing across, so it will not always match the Python edition.
 - **WPF** and **Avalonia** are **archived**: no longer developed, and not tested against new Lemonade releases. Their code stays here for reference and still builds, but a future Lemonade may change something they rely on.
 
-The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The exceptions, which the Avalonia edition also has, are the avatar, slash commands, memory packs, the Memory module's remember and recall tools, and knowledge base folder updates and document summaries.
+The feature lists below describe the editions as they were when WPF and Avalonia were archived; newer features are in the Blazor and Python editions only. The exceptions, which the Avalonia edition also has, are the avatar, slash commands, saved prompts, memory packs, the Memory module's remember and recall tools, and knowledge base folder updates and document summaries.
 
 ## Requirements
 
@@ -106,6 +106,7 @@ then browse to `http://localhost:5031`. **There is no login**, so only bind it t
 - Turn context viewer - see the volatile per-turn content (time-awareness, relevant memories/knowledge) that would be added if you hit Send right now
 - Time-awareness - the model always knows the real current date/time, refreshed every turn
 - Slash commands (Blazor and Avalonia) - type `/` in the message box for `/help`, `/status`, `/models`, `/model <name>`, `/tools`, `/memories`, `/remember <fact>`, `/forget <number>` and `/new`. They are answered by the app at once and never sent to the model, so they cost nothing and work with no model loaded; start a message with `//` to send one that really begins with a slash
+- Saved prompts (Blazor and Avalonia) - reusable messages for any chat, chosen from a bookmark button beside the message box (with a search box) or typed as `/name`. The text goes into the message box to check before sending, or is sent at once if you set it so; `{{name}}` and `{{name:default}}` mark what is filled in each time, and what you type after `/name` fills the first one that is needed. Six starters to begin with (summarise, explain, review, reply, proofread, actions), managed in Settings > Saved prompts, and exportable as a prompt pack (a small JSON file) that the Python edition reads too
 
 ## Persona
 

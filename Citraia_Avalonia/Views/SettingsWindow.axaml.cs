@@ -64,6 +64,33 @@ public partial class SettingsWindow : Window
         if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await viewModel.ImportMemoryPackAsync(path);
     }
 
+    private static readonly FilePickerFileType PromptPackType = new("Prompt pack") { Patterns = ["*.json"] };
+
+    private async void OnExportPromptsClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel) return;
+        var file = await topLevel.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
+        {
+            Title = "Export prompts",
+            SuggestedFileName = $"citraia-prompts-{DateTime.Now:yyyy-MM-dd}.json",
+            DefaultExtension = "json",
+            FileTypeChoices = [PromptPackType],
+        });
+        if (file?.TryGetLocalPath() is { } path) await viewModel.ExportPromptPackAsync(path);
+    }
+
+    private async void OnImportPromptsClick(object? sender, RoutedEventArgs e)
+    {
+        if (DataContext is not SettingsViewModel viewModel || TopLevel.GetTopLevel(this) is not { } topLevel) return;
+        var files = await topLevel.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Import prompts",
+            AllowMultiple = false,
+            FileTypeFilter = [PromptPackType, FilePickerFileTypes.All],
+        });
+        if (files.Count > 0 && files[0].TryGetLocalPath() is { } path) await viewModel.ImportPromptPackAsync(path);
+    }
+
     private async void OnAddFileSourceClick(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { DataContext: KnowledgeBaseCardViewModel card }) return;

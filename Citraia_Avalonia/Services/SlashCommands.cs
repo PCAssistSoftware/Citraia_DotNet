@@ -3,6 +3,7 @@ using System.Text;
 using CitraiaAvalonia.Configuration;
 using CitraiaAvalonia.Memories;
 using CitraiaAvalonia.Modules;
+using CitraiaAvalonia.Prompts;
 
 namespace CitraiaAvalonia.Services;
 
@@ -32,7 +33,7 @@ public interface ISlashCommandHost
 /// it with "//" (the first one is dropped). The same commands and wording are used by every Citraia edition.
 /// </summary>
 public sealed class SlashCommands(LemonadeManagementClient managementClient, ModuleRegistry moduleRegistry,
-    MemoryService memoryService, AppSettings settings)
+    MemoryService memoryService, AppSettings settings, PromptRepository promptRepository)
 {
     public static readonly IReadOnlyList<SlashCommand> All =
     [
@@ -67,12 +68,56 @@ public sealed class SlashCommands(LemonadeManagementClient managementClient, Mod
         return matches.Count == 1 ? matches[0] : null;
     }
 
-    /// <summary>The commands to offer while text is being typed: after a "/" and before any space.</summary>
-    public static List<SlashCommand> Suggestions(string? text)
+    /// <summary>
+    /// The commands to offer while text is being typed: after a "/" and before any space. The app's own commands come
+    /// first, then the saved prompts.
+    /// </summary>
+    public static List<SlashCommand> Suggestions(string? text, IEnumerable<SavedPrompt>? prompts = null)
     {
         if (text is null || !text.StartsWith('/') || text.StartsWith("//") || text.Contains(' ')) return [];
         var typed = text[1..].ToLowerInvariant();
-        return All.Where(c => c.Name.StartsWith(typed, StringComparison.Ordinal)).ToList();
+        var found = All.Where(c => c.Name.StartsWith(typed, StringComparison.Ordinal)).ToList();
+        if (prompts is not null)
+            found.AddRange(prompts.Where(p => p.Name.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Select(PromptCommand));
+        return found;
+    }
+
+    /// <summary>The variable that what is typed after "/name" fills: the first one that must be given, else the first.</summary>
+    public static PromptVariable? TypedVariable(SavedPrompt prompt)
+    {
+        var needs = PromptTemplate.Variables(prompt.Body);
+        return needs.FirstOrDefault(v => v.Required) ?? needs.FirstOrDefault();
+    }
+
+    /// <summary>A saved prompt shown like a command in the suggestions: "/summarise &lt;text&gt;" and its description.</summary>
+    public static SlashCommand PromptCommand(SavedPrompt prompt)
+    {
+        var target = TypedVariable(prompt);
+        var firstLine = prompt.Body.Split('\n').Select(l => l.Trim()).FirstOrDefault(l => l.Length > 0) ?? "";
+        return new SlashCommand(prompt.Name.ToLowerInvariant(),
+            "/" + prompt.Name + (target is null ? "" : $" <{target.Name}>"),
+            prompt.Description.Length > 0 ? prompt.Description : firstLine);
+    }
+
+    /// <summary>
+    /// The saved prompt a typed name means, or null (the app's own commands always win). An exact name is enough. A
+    /// start of a name works only when nothing else, command or prompt, starts the same way.
+    /// </summary>
+    public static SavedPrompt? ResolvePrompt(string name, IReadOnlyList<SavedPrompt> prompts)
+    {
+        if (name.Length == 0 || All.Any(c => c.Name == name)) return null;
+        var exact = prompts.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase));
+        if (exact is not null) return exact;
+        if (All.Any(c => c.Name.StartsWith(name, StringComparison.Ordinal))) return null;
+        var named = prompts.Where(p => p.Name.StartsWith(name, StringComparison.OrdinalIgnoreCase)).ToList();
+        return named.Count == 1 ? named[0] : null;
+    }
+
+    /// <summary>What was typed after "/name" fills the prompt's first required variable (the first one if none is required).</summary>
+    public static Dictionary<string, string> PromptValues(SavedPrompt prompt, string rest)
+    {
+        var target = TypedVariable(prompt);
+        return target is not null && rest.Length > 0 ? new Dictionary<string, string> { [target.Name] = rest } : [];
     }
 
     /// <summary>The message to send for text typed as "//..." (a message that really begins with a slash).</summary>
@@ -98,10 +143,16 @@ public sealed class SlashCommands(LemonadeManagementClient managementClient, Mod
         };
     }
 
-    private static string Help()
+    private string Help()
     {
         var text = new StringBuilder("Commands are answered by the app straight away and are not sent to the assistant.\n\n");
         foreach (var command in All) text.Append($"- `{command.Usage}`: {command.Summary}\n");
+        var saved = promptRepository.ListAll();
+        if (saved.Count > 0)
+        {
+            text.Append("\nYour saved prompts put their text in the message box (Settings > Saved prompts):\n\n");
+            foreach (var command in saved.Select(PromptCommand)) text.Append($"- `{command.Usage}`: {command.Summary}\n");
+        }
         text.Append("\nTo send a message that starts with a slash, begin it with `//`.");
         return text.ToString();
     }

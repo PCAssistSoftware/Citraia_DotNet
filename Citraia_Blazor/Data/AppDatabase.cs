@@ -190,6 +190,23 @@ public class AppDatabase
             );
             """);
 
+        // Saved prompts (reusable messages, shared by every chat) and one-time flags such as "the starter prompts have
+        // been added" (so a starter the user deletes stays deleted).
+        Exec(connection, """
+            CREATE TABLE IF NOT EXISTS SavedPrompts (
+                Id TEXT PRIMARY KEY,
+                Name TEXT NOT NULL COLLATE NOCASE UNIQUE,
+                Description TEXT NOT NULL,
+                Body TEXT NOT NULL,
+                SendNow INTEGER NOT NULL,
+                CreatedAt TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS AppFlags (
+                Name TEXT PRIMARY KEY
+            );
+            """);
+
         Exec(connection, """
             CREATE TABLE IF NOT EXISTS KnowledgeBases (
                 Id TEXT PRIMARY KEY,

@@ -9,6 +9,7 @@
 @using CitraiaBlazor.Modules
 @using CitraiaBlazor.Modules.FileSystem
 @using CitraiaBlazor.Modules.ImageGen
+@using CitraiaBlazor.Prompts
 @using CitraiaBlazor.Scheduler
 @using CitraiaBlazor.Services
 @inject IChatClient ChatClient
@@ -28,6 +29,7 @@
 @inject ImageGenerationService ImageGenerationService
 @inject IJSRuntime JS
 @inject SlashCommands Commands
+@inject PromptRepository PromptRepo
 @implements IDisposable
 @implements ISlashCommandHost
 
@@ -343,7 +345,7 @@
             </div>
         }
 
-        @if (SlashCommands.Suggestions(_inputText) is { Count: > 0 } commandSuggestions)
+        @if (SlashCommands.Suggestions(_inputText, _savedPrompts) is { Count: > 0 } commandSuggestions)
         {
             @* While a slash command is being typed: the commands that match, to click on. *@
             <div class="command-suggestions">
@@ -355,6 +357,27 @@
         }
 
         <div class="input-row">
+            <div class="prompt-picker">
+                <button class="icon-btn prompt-btn" id="prompts-button" title="Saved prompts" aria-label="Saved prompts" @onclick="TogglePromptMenu"><Icon Name="bookmark" Size="18" /></button>
+                @if (_promptMenuOpen)
+                {
+                    <div class="prompt-menu-backdrop" @onclick="() => _promptMenuOpen = false"></div>
+                    <div class="prompt-menu">
+                        <input class="prompt-search" id="prompt-search" placeholder="Search saved prompts" @bind="_promptSearch" @bind:event="oninput" />
+                        <div class="prompt-menu-list">
+                            @foreach (var saved in PromptsShown)
+                            {
+                                <button class="prompt-menu-item" id="@($"prompt-item-{saved.Name}")" @onclick="() => PickPromptAsync(saved)"><strong>/@saved.Name</strong> <span>@(saved.Description.Length > 0 ? saved.Description : saved.Body)</span></button>
+                            }
+                            @if (!PromptsShown.Any())
+                            {
+                                <div class="prompt-menu-empty">@(_promptSearch.Trim().Length > 0 ? "No saved prompts match." : "No saved prompts yet.")</div>
+                            }
+                        </div>
+                        <a class="prompt-menu-manage" id="prompts-manage" href="/settings?section=Saved%20prompts">Manage saved prompts...</a>
+                    </div>
+                }
+            </div>
             <label class="icon-btn attach-btn" title="Attach a file or image"><Icon Name="paperclip" Size="18" /><InputFile OnChange="OnAttachFile" class="attach-input" /></label>
             @if (IsKnowledgeModuleEnabled)
             {
@@ -515,6 +538,30 @@
             <div class="approval-preview system-prompt-text">@BuildPrettyToolsText(ModuleRegistry.GetEnabledTools())</div>
             <div class="approval-buttons">
                 <button @onclick="CloseToolsSent">Close</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_askPrompt is not null)
+{
+    // The form for a saved prompt's variables: one box for each placeholder that has no value yet.
+    <div class="approval-overlay">
+        <div class="approval-dialog prompt-form">
+            <h3>/@_askPrompt.Name</h3>
+            @if (_askPrompt.Description.Length > 0) { <div class="approval-path">@_askPrompt.Description</div> }
+            @foreach (var variable in _askVariables)
+            {
+                var name = variable.Name;
+                <label class="prompt-var">@name
+                    <textarea rows="2" id="@($"prompt-var-{name}")" placeholder="@variable.Default" @bind="_askValues[name]" @bind:event="oninput"></textarea>
+                    <span class="prompt-var-hint">@(variable.Required ? "Needed" : $"Optional (otherwise: {variable.Default})")</span>
+                </label>
+            }
+            @if (!string.IsNullOrEmpty(_askError)) { <div class="attach-error">@_askError</div> }
+            <div class="approval-buttons">
+                <button @onclick="CancelPromptForm">Cancel</button>
+                <button class="btn-primary" id="prompt-form-ok" @onclick="SubmitPromptFormAsync">@(_askWillSend ? "Send" : "Insert")</button>
             </div>
         </div>
     </div>
@@ -1565,6 +1612,7 @@
         ImageSizeGate.OnPendingRequestChanged += OnPendingImageSizeChanged;
 
         _knowledgeBases = KnowledgeRepository.ListKnowledgeBases();
+        _savedPrompts = PromptRepo.ListAll();
 
         var health = await RefreshAvailableModelsAsync(CancellationToken.None);
 
@@ -2423,10 +2471,111 @@
         if (SlashCommands.Parse(typed) is not { } command) return false;
         _inputText = "";
         StateHasChanged();
+        _savedPrompts = PromptRepo.ListAll();
+        if (SlashCommands.ResolvePrompt(command.Name, _savedPrompts) is { } savedPrompt)
+        {
+            // One of the person's saved prompts: its text goes in the box.
+            await UsePromptAsync(savedPrompt, command.Argument);
+            StateHasChanged(); // Enter reaches here from script, which does not redraw the page by itself
+            return true;
+        }
         var answer = await Commands.RunAsync(command.Name, command.Argument, this);
         if (answer is not null) _messages.Add(new DisplayMessage { IsUser = false, CommandTyped = typed, Text = answer });
         StateHasChanged();
         return true;
+    }
+
+    // --- Saved prompts (see Prompts/) ---------------------------------------------------------------------------------
+
+    private List<SavedPrompt> _savedPrompts = [];
+    private bool _promptMenuOpen;
+    private string _promptSearch = "";
+
+    // The variables form: set while a prompt is waiting for values.
+    private SavedPrompt? _askPrompt;
+    private List<PromptVariable> _askVariables = [];
+    private Dictionary<string, string> _askValues = [];
+    private bool _askWillSend;
+    private string? _askError;
+
+    private IEnumerable<SavedPrompt> PromptsShown
+    {
+        get
+        {
+            var words = _promptSearch.ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return _savedPrompts.Where(p => words.All(w => $"{p.Name} {p.Description} {p.Body}".Contains(w, StringComparison.OrdinalIgnoreCase)));
+        }
+    }
+
+    private void TogglePromptMenu()
+    {
+        _promptMenuOpen = !_promptMenuOpen;
+        if (!_promptMenuOpen) return;
+        _promptSearch = ""; // each time the menu opens it starts with the whole list
+        _savedPrompts = PromptRepo.ListAll();
+    }
+
+    private async Task PickPromptAsync(SavedPrompt prompt)
+    {
+        _promptMenuOpen = false;
+        await UsePromptAsync(prompt, "");
+    }
+
+    /// <summary>
+    /// Puts a saved prompt's text in the message box, asking for any variable that has no value yet. Whatever was typed
+    /// after "/name" fills the first variable (or, for a prompt with none, is added under the text). A prompt marked
+    /// "send at once" is sent straight away, but only when the box is empty and the assistant is not busy, so nothing is
+    /// ever sent together with something half typed.
+    /// </summary>
+    private async Task UsePromptAsync(SavedPrompt prompt, string rest)
+    {
+        var needed = PromptTemplate.Variables(prompt.Body);
+        var values = SlashCommands.PromptValues(prompt, rest);
+        if (PromptTemplate.Missing(prompt.Body, values).Count > 0)
+        {
+            _askPrompt = prompt;
+            _askVariables = needed;
+            _askValues = needed.ToDictionary(v => v.Name, v => values.GetValueOrDefault(v.Name, ""));
+            _askWillSend = CanSendNow(prompt);
+            _askError = null;
+            return;
+        }
+        await InsertPromptAsync(prompt, needed.Count, values, rest);
+    }
+
+    private bool CanSendNow(SavedPrompt prompt) =>
+        prompt.SendNow && !_isBusy && !_isLoadingModel && AttachedImageVisionWarningText is null && string.IsNullOrWhiteSpace(_inputText);
+
+    private async Task InsertPromptAsync(SavedPrompt prompt, int variableCount, IReadOnlyDictionary<string, string> values, string rest)
+    {
+        var text = PromptTemplate.Fill(prompt.Body, values);
+        if (variableCount == 0 && rest.Length > 0) text += "\n\n" + rest;
+        var draft = _inputText.Trim();
+        if (CanSendNow(prompt))
+        {
+            // A prompt that begins with a slash would otherwise be taken for a command: "//" sends a real slash.
+            _inputText = text.TrimStart().StartsWith('/') ? "/" + text : text;
+            await SendAsync();
+            return;
+        }
+        _inputText = draft.Length > 0 ? draft + "\n\n" + text : text;
+        try { await _inputBox.FocusAsync(); } catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+    }
+
+    private void CancelPromptForm() => _askPrompt = null;
+
+    private async Task SubmitPromptFormAsync()
+    {
+        if (_askPrompt is not { } prompt) return;
+        var absent = PromptTemplate.Missing(prompt.Body, _askValues);
+        if (absent.Count > 0)
+        {
+            _askError = "Fill in: " + string.Join(", ", absent.Select(v => v.Name));
+            return;
+        }
+        var values = new Dictionary<string, string>(_askValues);
+        _askPrompt = null;
+        await InsertPromptAsync(prompt, _askVariables.Count, values, "");
     }
 
     private async Task PickCommandAsync(SlashCommand command)

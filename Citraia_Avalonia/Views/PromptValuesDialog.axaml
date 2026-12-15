@@ -1,0 +1,21 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:Class="CitraiaAvalonia.Views.PromptValuesDialog"
+        Icon="/Assets/AppIcon.ico" Background="{DynamicResource PaneBg}" Title="Saved prompt" Width="560" SizeToContent="Height" MaxHeight="720"
+        WindowStartupLocation="CenterOwner" CanResize="False" ShowInTaskbar="False">
+
+    <!-- The form for a saved prompt's variables: one box for each placeholder that has no value yet. The boxes are
+         added in code, because how many there are depends on the prompt. -->
+    <ScrollViewer>
+        <StackPanel Margin="16" Spacing="4">
+            <TextBlock Name="TitleText" FontWeight="Bold" FontSize="15" />
+            <TextBlock Name="DescriptionText" Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+            <StackPanel Name="Fields" Spacing="10" Margin="0,8,0,0" />
+            <TextBlock Name="ErrorText" Foreground="{DynamicResource Danger}" IsVisible="False" Margin="0,8,0,0" />
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+                <Button Name="CancelButton" Content="Cancel" Padding="12,6" Margin="0,0,8,0" Click="OnCancelClick" />
+                <Button Name="OkButton" Classes="primary" Content="Insert" Padding="12,6" Click="OnOkClick" />
+            </StackPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

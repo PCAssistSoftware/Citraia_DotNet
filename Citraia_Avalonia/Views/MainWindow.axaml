@@ -857,14 +857,52 @@
                 </ScrollViewer>
             </Border>
             <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,8,0,0">
-                <Button Grid.Column="0"
-                        Width="38" Height="38" Padding="0"
-                        ToolTip.Tip="Attach a file or image"
-                        Click="OnAttachFileClick"
-                        Margin="0,0,8,0"
-                        VerticalAlignment="Bottom">
-                    <ctl:Icon Kind="paperclip" Width="18" Height="18" />
-                </Button>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <!-- Saved prompts: the picker opens above this button (see Prompts/ and Services/SlashCommands). -->
+                    <Button Name="PromptButton"
+                            Width="38" Height="38" Padding="0"
+                            ToolTip.Tip="Saved prompts"
+                            Command="{Binding TogglePromptMenuCommand}"
+                            Margin="0,0,8,0">
+                        <ctl:Icon Kind="bookmark" Width="18" Height="18" />
+                    </Button>
+                    <Popup IsOpen="{Binding PromptMenuOpen, Mode=TwoWay}"
+                           PlacementTarget="{Binding #PromptButton}"
+                           Placement="TopEdgeAlignedLeft"
+                           IsLightDismissEnabled="True"
+                           OverlayInputPassThroughElement="{Binding #PromptButton}">
+                        <Border Background="{DynamicResource CardBg}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1"
+                                CornerRadius="8" Padding="6" Width="340">
+                            <StackPanel Spacing="6">
+                                <TextBox Text="{Binding PromptSearch}" PlaceholderText="Search saved prompts" />
+                                <ScrollViewer MaxHeight="280">
+                                    <ItemsControl ItemsSource="{Binding PromptsShown}">
+                                        <ItemsControl.ItemTemplate>
+                                            <DataTemplate x:DataType="vm:PromptListItem">
+                                                <Button Background="Transparent" BorderThickness="0" Padding="8,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                                                        Command="{Binding $parent[ItemsControl].((vm:MainViewModel)DataContext).PickPromptCommand}"
+                                                        CommandParameter="{Binding}">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                                        <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMuted}" FontSize="12" TextTrimming="CharacterEllipsis" MaxWidth="300" />
+                                                    </StackPanel>
+                                                </Button>
+                                            </DataTemplate>
+                                        </ItemsControl.ItemTemplate>
+                                    </ItemsControl>
+                                </ScrollViewer>
+                                <TextBlock Text="{Binding NoPromptsText}" IsVisible="{Binding HasNoPromptsShown}" Foreground="{DynamicResource TextMuted}" Margin="8,2" />
+                                <Button Content="Manage saved prompts..." Command="{Binding ManagePromptsCommand}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Background="Transparent" BorderThickness="0" Padding="8,6" />
+                            </StackPanel>
+                        </Border>
+                    </Popup>
+                    <Button Width="38" Height="38" Padding="0"
+                            ToolTip.Tip="Attach a file or image"
+                            Click="OnAttachFileClick"
+                            Margin="0,0,8,0">
+                        <ctl:Icon Kind="paperclip" Width="18" Height="18" />
+                    </Button>
+                </StackPanel>
                 <!-- Which knowledge base (if any) is attached to this chat. Moved here from the header (which got too cramped once this was added - see the header Grid's own comment) - hidden entirely when the Knowledge Bases module is off. -->
                 <ComboBox Grid.Column="1"
                           IsVisible="{Binding IsKnowledgeModuleEnabled}"

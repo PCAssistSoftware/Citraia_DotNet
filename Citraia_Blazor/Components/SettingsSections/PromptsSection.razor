@@ -1,0 +1,173 @@
+@using CitraiaBlazor.Prompts
+@inject PromptRepository PromptRepo
+
+@* Saved prompts: reusable messages for any chat (the bookmark button beside the message box, or "/name"). Plain database
+   rows, so every change acts at once - no Save button, no restart. *@
+
+<div class="prompts-review">
+    <p class="prompts-intro">Reusable messages for any chat. Use the bookmark button beside the message box, or type / and the prompt's name.</p>
+    <button class="prompt-add" id="prompt-add" @onclick="StartAdd">Add prompt</button>
+
+    @foreach (var prompt in _prompts)
+    {
+        var needs = PromptTemplate.Variables(prompt.Body);
+        <div class="prompt-row">
+            <div class="prompt-row-text">
+                <div><strong>/@prompt.Name</strong>
+                    @if (needs.Count > 0) { <span class="prompt-row-vars">@string.Join(", ", needs.Select(v => v.Name))</span> }
+                    @if (prompt.SendNow) { <span class="prompt-row-warn">sends at once</span> }
+                </div>
+                <div class="prompt-row-summary">@(prompt.Description.Length > 0 ? prompt.Description : prompt.Body)</div>
+            </div>
+            <button id="@($"prompt-edit-{prompt.Name}")" @onclick="() => StartEdit(prompt)">Edit</button>
+            <a class="prompt-export" href="@($"/export-prompts?name={Uri.EscapeDataString(prompt.Name)}")" download title="Export this prompt">Export</a>
+            <button class="prompt-delete" id="@($"prompt-delete-{prompt.Name}")" @onclick="() => _deleting = prompt">Delete</button>
+        </div>
+    }
+    @if (_prompts.Count == 0)
+    {
+        <p class="prompts-intro">No saved prompts yet. Add one, or bring back the starter prompts below.</p>
+    }
+
+    <div class="prompt-pack-row">
+        <button id="prompt-starters" @onclick="BringBackStarters">Add starter prompts</button>
+        <span class="prompts-intro">Brings back any starter that was deleted. Nothing you wrote is changed.</span>
+    </div>
+
+    <h4>Prompt packs</h4>
+    <p class="prompts-intro">Save every prompt to a file, or bring in a file saved earlier (from this or another copy of Citraia). A name that is already used is skipped.</p>
+    <div class="prompt-pack-row">
+        <a class="prompt-export" id="prompt-export" href="/export-prompts" download>Export prompts</a>
+        <label class="prompt-import">Import prompts <InputFile OnChange="ImportPackAsync" accept=".json" /></label>
+    </div>
+
+    @if (!string.IsNullOrEmpty(_statusText))
+    {
+        <p class="prompts-status" id="prompts-status">@_statusText</p>
+    }
+</div>
+
+@if (_editing)
+{
+    <div class="prompt-overlay">
+        <div class="prompt-dialog">
+            <h3>@(_editId is null ? "New prompt" : "Edit prompt")</h3>
+            <label>Name
+                <span class="prompt-name-row">/<input id="prompt-name" @bind="_editName" @bind:event="oninput" /></span>
+                <span class="prompt-hint">What you type to use it, for example /summarise</span>
+            </label>
+            <label>Description (optional)<input id="prompt-description" @bind="_editDescription" @bind:event="oninput" /></label>
+            <label>Text<textarea id="prompt-body" rows="8" @bind="_editBody" @bind:event="oninput"></textarea></label>
+            <span class="prompt-hint">Write {{name}} where something is filled in each time, or {{name:default}} where it is optional. Whatever you type after /name fills the first one that is needed.</span>
+            <label class="prompt-switch"><input type="checkbox" id="prompt-send-now" @bind="_editSendNow" /> Send at once</label>
+            <span class="prompt-hint">Off: the text goes in the message box so you can check it first. On: it is sent as soon as it is chosen.</span>
+            @if (!string.IsNullOrEmpty(_editError)) { <div class="prompt-error" id="prompt-error">@_editError</div> }
+            <div class="prompt-dialog-buttons">
+                <button @onclick="() => _editing = false">Cancel</button>
+                <button class="prompt-save" id="prompt-save" @onclick="SaveEdit">Save</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (_deleting is not null)
+{
+    <div class="prompt-overlay">
+        <div class="prompt-dialog">
+            <h3>Delete prompt</h3>
+            <p>Delete /@_deleting.Name?</p>
+            <div class="prompt-dialog-buttons">
+                <button @onclick="() => _deleting = null">Cancel</button>
+                <button class="prompt-save" id="prompt-delete-confirm" @onclick="ConfirmDelete">Delete</button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private const long MaxPackBytes = 5_000_000;
+
+    private List<SavedPrompt> _prompts = [];
+    private string _statusText = "";
+
+    private bool _editing;
+    private string? _editId;
+    private string _editName = "";
+    private string _editDescription = "";
+    private string _editBody = "";
+    private bool _editSendNow;
+    private string? _editError;
+    private SavedPrompt? _deleting;
+
+    protected override void OnInitialized() => Refresh();
+
+    private void Refresh() => _prompts = PromptRepo.ListAll();
+
+    private void StartAdd()
+    {
+        _editId = null;
+        _editName = _editDescription = _editBody = "";
+        _editSendNow = false;
+        _editError = null;
+        _editing = true;
+    }
+
+    private void StartEdit(SavedPrompt prompt)
+    {
+        _editId = prompt.Id;
+        _editName = prompt.Name;
+        _editDescription = prompt.Description;
+        _editBody = prompt.Body;
+        _editSendNow = prompt.SendNow;
+        _editError = null;
+        _editing = true;
+    }
+
+    private void SaveEdit()
+    {
+        try
+        {
+            if (_editId is null) PromptRepo.Add(_editName, _editBody, _editDescription, _editSendNow);
+            else PromptRepo.Update(_editId, _editName, _editBody, _editDescription, _editSendNow);
+        }
+        catch (PromptException ex)
+        {
+            _editError = ex.Message;
+            return;
+        }
+        _editing = false;
+        Refresh();
+    }
+
+    private void ConfirmDelete()
+    {
+        if (_deleting is not null) PromptRepo.Delete(_deleting.Id);
+        _deleting = null;
+        Refresh();
+    }
+
+    private void BringBackStarters()
+    {
+        var added = PromptRepo.AddStarters();
+        _statusText = added > 0 ? $"Added {added} starter {(added == 1 ? "prompt" : "prompts")}." : "All the starter prompts are already there.";
+        Refresh();
+    }
+
+    private async Task ImportPackAsync(Microsoft.AspNetCore.Components.Forms.InputFileChangeEventArgs e)
+    {
+        try
+        {
+            using var reader = new StreamReader(e.File.OpenReadStream(MaxPackBytes));
+            _statusText = PromptPack.Import(PromptRepo, await reader.ReadToEndAsync()).Summary;
+            Refresh();
+        }
+        catch (FormatException ex)
+        {
+            _statusText = ex.Message;
+        }
+        catch (IOException)
+        {
+            _statusText = "That file is too large to be a prompt pack.";
+        }
+    }
+}

@@ -259,6 +259,13 @@
                     </label>
                 </section>
             }
+            else if (_selectedSection == "Saved prompts")
+            {
+                <section class="settings-section">
+                    <h3>Saved prompts</h3>
+                    <PromptsSection />
+                </section>
+            }
             else if (_selectedSection == "Memories")
             {
                 <section class="settings-section">
@@ -371,12 +378,16 @@
     // AppData.DataFolder, which is part of the restart-required check below.
     private static readonly string[] Sections =
     [
-        "Lemonade", "Assistant", "Persona", "Interface", "Storage", "Web search", "File system access",
+        "Lemonade", "Assistant", "Persona", "Saved prompts", "Interface", "Storage", "Web search", "File system access",
         "Image generation", "Memories", "Auto-backup", "Modules",
         "Knowledge Bases", "MCP Servers", "Scheduler",
     ];
 
-    private static readonly HashSet<string> InstantSaveSections = ["Knowledge Bases", "MCP Servers", "Scheduler"];
+    private static readonly HashSet<string> InstantSaveSections = ["Saved prompts", "Knowledge Bases", "MCP Servers", "Scheduler"];
+
+    /// <summary>?section=Saved%20prompts in the address opens that section (used by the prompt menu's "Manage" link).</summary>
+    [SupplyParameterFromQuery(Name = "section")]
+    public string? OpenSection { get; set; }
 
     private string _selectedSection = "Lemonade";
 
@@ -409,6 +420,7 @@
     protected override async Task OnInitializedAsync()
     {
         _edited = SettingsStore.LoadFresh();
+        if (OpenSection is not null && Sections.Contains(OpenSection)) _selectedSection = OpenSection;
         _allowedRootsText = string.Join(Environment.NewLine, _edited.FileSystem.AllowedRoots);
         try
         {

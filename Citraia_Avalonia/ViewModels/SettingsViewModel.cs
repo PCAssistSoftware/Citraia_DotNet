@@ -7,6 +7,7 @@ using CitraiaAvalonia.Knowledge;
 using CitraiaAvalonia.Mcp;
 using CitraiaAvalonia.Memories;
 using CitraiaAvalonia.Modules;
+using CitraiaAvalonia.Prompts;
 using CitraiaAvalonia.Scheduler;
 using CitraiaAvalonia.Services;
 
@@ -48,7 +49,7 @@ public partial class SettingsViewModel : ObservableObject
     // SettingsWindow.axaml together.
     public ObservableCollection<string> Sections { get; } =
     [
-        "Lemonade", "Web search", "File system access", "Memory", "Assistant", "Persona", "Interface", "Storage",
+        "Lemonade", "Web search", "File system access", "Memory", "Assistant", "Persona", "Saved prompts", "Interface", "Storage",
         "Modules", "Knowledge Bases", "MCP Servers", "Scheduler", "Image generation", "Auto-backup",
     ];
 
@@ -303,8 +304,11 @@ public partial class SettingsViewModel : ObservableObject
         SchedulerModule schedulerModule,
         LemonadeManagementClient managementClient,
         MemoryService memoryService,
-        RunningJobTracker runningJobs)
+        RunningJobTracker runningJobs,
+        PromptRepository promptRepository)
     {
+        _promptRepository = promptRepository;
+        RefreshPrompts();
         _runningJobs = runningJobs;
         _runningJobs.Changed += OnRunningJobsChanged;
         _store = store;
@@ -406,6 +410,152 @@ public partial class SettingsViewModel : ObservableObject
         RefreshMemories();
         RebuildCronFromBuilder(); // populates the default "Daily 09:00" cron text immediately, instead of starting on the old hardcoded placeholder
         LoadAvailableModelsFireAndForget(managementClient);
+    }
+
+    // --- Saved prompts: plain database rows, so every change acts at once (no Save, no restart) ------------------------
+
+    private readonly PromptRepository _promptRepository;
+
+    public ObservableCollection<PromptListItem> Prompts { get; } = [];
+    public bool HasNoPrompts => Prompts.Count == 0;
+
+    [ObservableProperty] private string _promptsStatusText = "";
+
+    // The editor under the list: shown while a prompt is being added or changed.
+    [ObservableProperty] private bool _isEditingPrompt;
+    [ObservableProperty] private string _promptEditName = "";
+    [ObservableProperty] private string _promptEditDescription = "";
+    [ObservableProperty] private string _promptEditBody = "";
+    [ObservableProperty] private bool _promptEditSendNow;
+    [ObservableProperty] private string _promptEditError = "";
+    public string PromptEditTitle => _promptEditId is null ? "New prompt" : "Edit prompt";
+    private string? _promptEditId;
+
+    // The question shown before a prompt is deleted.
+    [ObservableProperty] private string _promptDeleteQuestion = "";
+    public bool IsConfirmingPromptDelete => PromptDeleteQuestion.Length > 0;
+    private SavedPrompt? _promptPendingDelete;
+
+    partial void OnPromptDeleteQuestionChanged(string value) => OnPropertyChanged(nameof(IsConfirmingPromptDelete));
+
+    private void RefreshPrompts()
+    {
+        Prompts.Clear();
+        foreach (var prompt in _promptRepository.ListAll()) Prompts.Add(new PromptListItem(prompt));
+        OnPropertyChanged(nameof(HasNoPrompts));
+    }
+
+    [RelayCommand]
+    private void AddPrompt()
+    {
+        _promptEditId = null;
+        PromptEditName = PromptEditDescription = PromptEditBody = PromptEditError = "";
+        PromptEditSendNow = false;
+        IsEditingPrompt = true;
+        OnPropertyChanged(nameof(PromptEditTitle));
+    }
+
+    [RelayCommand]
+    private void EditPrompt(PromptListItem? item)
+    {
+        if (item is null) return;
+        _promptEditId = item.Prompt.Id;
+        PromptEditName = item.Prompt.Name;
+        PromptEditDescription = item.Prompt.Description;
+        PromptEditBody = item.Prompt.Body;
+        PromptEditSendNow = item.Prompt.SendNow;
+        PromptEditError = "";
+        IsEditingPrompt = true;
+        OnPropertyChanged(nameof(PromptEditTitle));
+    }
+
+    [RelayCommand]
+    private void SavePromptEdit()
+    {
+        try
+        {
+            if (_promptEditId is null) _promptRepository.Add(PromptEditName, PromptEditBody, PromptEditDescription, PromptEditSendNow);
+            else _promptRepository.Update(_promptEditId, PromptEditName, PromptEditBody, PromptEditDescription, PromptEditSendNow);
+        }
+        catch (PromptException ex)
+        {
+            PromptEditError = ex.Message;
+            return;
+        }
+        IsEditingPrompt = false;
+        RefreshPrompts();
+    }
+
+    [RelayCommand]
+    private void CancelPromptEdit() => IsEditingPrompt = false;
+
+    [RelayCommand]
+    private void DeletePrompt(PromptListItem? item)
+    {
+        if (item is null) return;
+        _promptPendingDelete = item.Prompt;
+        PromptDeleteQuestion = $"Delete /{item.Prompt.Name}?";
+    }
+
+    [RelayCommand]
+    private void ConfirmPromptDelete()
+    {
+        if (_promptPendingDelete is not null) _promptRepository.Delete(_promptPendingDelete.Id);
+        _promptPendingDelete = null;
+        PromptDeleteQuestion = "";
+        RefreshPrompts();
+    }
+
+    [RelayCommand]
+    private void CancelPromptDelete()
+    {
+        _promptPendingDelete = null;
+        PromptDeleteQuestion = "";
+    }
+
+    [RelayCommand]
+    private void AddStarterPrompts()
+    {
+        var added = _promptRepository.AddStarters();
+        PromptsStatusText = added > 0 ? $"Added {added} starter {(added == 1 ? "prompt" : "prompts")}." : "All the starter prompts are already there.";
+        RefreshPrompts();
+    }
+
+    /// <summary>Settings > Saved prompts > Export prompts: writes every saved prompt as a prompt pack (the window picks the file).</summary>
+    public async Task ExportPromptPackAsync(string path)
+    {
+        try
+        {
+            await File.WriteAllTextAsync(path, PromptPack.Write(_promptRepository.ListAll()));
+            PromptsStatusText = $"Exported to {Path.GetFileName(path)}.";
+        }
+        catch (Exception ex)
+        {
+            PromptsStatusText = $"Couldn't export: {ex.Message}";
+        }
+    }
+
+    /// <summary>Settings > Saved prompts > Import prompts: adds the prompts in a pack, skipping names already used.</summary>
+    public async Task ImportPromptPackAsync(string path)
+    {
+        try
+        {
+            if (new FileInfo(path).Length > 5_000_000)
+            {
+                PromptsStatusText = "That file is too large to be a prompt pack.";
+                return;
+            }
+            PromptsStatusText = PromptPack.Import(_promptRepository, await File.ReadAllTextAsync(path)).Summary;
+            RefreshPrompts();
+        }
+        catch (FormatException ex)
+        {
+            PromptsStatusText = ex.Message;
+        }
+        catch (Exception ex)
+        {
+            PromptsStatusText = $"Couldn't import: {ex.Message}";
+        }
     }
 
     /// <summary>Loads every stored memory fresh from the database, split into the two sections the review screen shows.</summary>

@@ -243,6 +243,88 @@
                         <TextBox Text="{Binding PersonaCustomInstructions}" AcceptsReturn="True" Height="60" TextWrapping="Wrap" Margin="0,0,0,8" />
                     </StackPanel>
 
+                    <!-- Saved prompts: reusable messages for any chat (the bookmark button beside the message box, or "/name").
+                         Plain database rows, so every change acts at once - no Save, no restart. -->
+                    <StackPanel Spacing="4" IsVisible="{Binding SelectedSection, Converter={x:Static conv:SectionVisibilityConverter.Instance}, ConverterParameter='Saved prompts'}">
+                        <TextBlock Text="Saved prompts" FontWeight="Bold" FontSize="15" Margin="0,0,0,4" />
+                        <TextBlock Text="Reusable messages for any chat. Use the bookmark button beside the message box, or type / and the prompt's name."
+                                   Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,8" />
+                        <Button Classes="primary" Content="Add prompt" Command="{Binding AddPromptCommand}" HorizontalAlignment="Left" Padding="10,6" Margin="0,0,0,6" />
+
+                        <ItemsControl ItemsSource="{Binding Prompts}">
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate x:DataType="vm:PromptListItem">
+                                    <Border BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="0,0,0,1" Padding="0,8">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                                    <TextBlock Text="{Binding Title}" FontWeight="SemiBold" />
+                                                    <TextBlock Text="{Binding VariablesText}" IsVisible="{Binding HasVariables}" Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center" />
+                                                    <TextBlock Text="sends at once" IsVisible="{Binding SendsAtOnce}" Foreground="{DynamicResource Warning}" FontSize="12" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                                <TextBlock Text="{Binding Summary}" Foreground="{DynamicResource TextMuted}" FontSize="12" TextTrimming="CharacterEllipsis" />
+                                            </StackPanel>
+                                            <Button Grid.Column="1" Content="Edit" Padding="10,6" Margin="6,0,0,0"
+                                                    Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).EditPromptCommand}"
+                                                    CommandParameter="{Binding}" />
+                                            <Button Grid.Column="2" Content="Delete" Padding="10,6" Margin="6,0,0,0"
+                                                    Command="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).DeletePromptCommand}"
+                                                    CommandParameter="{Binding}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                        <TextBlock Text="No saved prompts yet. Add one, or bring back the starter prompts below." Foreground="{DynamicResource TextMuted}" FontStyle="Italic" Margin="0,4,0,0"
+                                   IsVisible="{Binding HasNoPrompts}" />
+
+                        <!-- Asked before a prompt is deleted. -->
+                        <Border IsVisible="{Binding IsConfirmingPromptDelete}" Background="{DynamicResource Surface3}" CornerRadius="8" Padding="10" Margin="0,8,0,0">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock Text="{Binding PromptDeleteQuestion}" VerticalAlignment="Center" />
+                                <Button Content="Cancel" Command="{Binding CancelPromptDeleteCommand}" Padding="10,6" />
+                                <Button Classes="primary" Content="Delete" Command="{Binding ConfirmPromptDeleteCommand}" Padding="10,6" />
+                            </StackPanel>
+                        </Border>
+
+                        <!-- The editor: shown while a prompt is being added or changed. -->
+                        <Border IsVisible="{Binding IsEditingPrompt}" BorderBrush="{DynamicResource BorderStrong}" BorderThickness="1" CornerRadius="8" Padding="12" Margin="0,8,0,0">
+                            <StackPanel Spacing="4">
+                                <TextBlock Text="{Binding PromptEditTitle}" FontWeight="Bold" />
+                                <TextBlock Text="Name (what you type to use it, for example /summarise)" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                                <TextBox Text="{Binding PromptEditName}" Watermark="summarise" Margin="0,0,0,6" />
+                                <TextBlock Text="Description (optional)" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                                <TextBox Text="{Binding PromptEditDescription}" Margin="0,0,0,6" />
+                                <TextBlock Text="Text" Foreground="{DynamicResource TextMuted}" FontSize="12" />
+                                <TextBox Text="{Binding PromptEditBody}" AcceptsReturn="True" Height="150" TextWrapping="Wrap" />
+                                <TextBlock Text="Write {{name}} where something is filled in each time, or {{name:default}} where it is optional. Whatever you type after /name fills the first one that is needed."
+                                           Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" Margin="0,0,0,6" />
+                                <CheckBox IsChecked="{Binding PromptEditSendNow}" Content="Send at once" />
+                                <TextBlock Text="Off: the text goes in the message box so you can check it first. On: it is sent as soon as it is chosen."
+                                           Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+                                <TextBlock Text="{Binding PromptEditError}" Foreground="{DynamicResource Danger}" TextWrapping="Wrap" />
+                                <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                                    <Button Classes="primary" Content="Save prompt" Command="{Binding SavePromptEditCommand}" Padding="10,6" />
+                                    <Button Content="Cancel" Command="{Binding CancelPromptEditCommand}" Padding="10,6" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,12,0,0">
+                            <Button Content="Add starter prompts" Command="{Binding AddStarterPromptsCommand}" />
+                            <TextBlock Text="Brings back any starter that was deleted. Nothing you wrote is changed." Foreground="{DynamicResource TextMuted}" FontSize="12" VerticalAlignment="Center" />
+                        </StackPanel>
+
+                        <TextBlock Text="Prompt packs" FontWeight="Bold" Margin="0,12,0,0" />
+                        <TextBlock Text="Save every prompt to a file, or bring in a file saved earlier (from this or another copy of Citraia). A name that is already used is skipped."
+                                   Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
+                        <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,6,0,0">
+                            <Button Content="Export prompts" Click="OnExportPromptsClick" />
+                            <Button Content="Import prompts" Click="OnImportPromptsClick" />
+                        </StackPanel>
+                        <TextBlock Text="{Binding PromptsStatusText}" Foreground="{DynamicResource TextMuted}" Margin="0,12,0,8" />
+                    </StackPanel>
+
                     <StackPanel Spacing="4" IsVisible="{Binding SelectedSection, Converter={x:Static conv:SectionVisibilityConverter.Instance}, ConverterParameter=Interface}">
                         <TextBlock Text="Interface" FontWeight="Bold" FontSize="15" Margin="0,0,0,4" />
                         <TextBlock Text="Theme" Foreground="{DynamicResource TextMuted}" FontSize="12" />

@@ -16,6 +16,7 @@ using CitraiaBlazor.Modules.Exa;
 using CitraiaBlazor.Modules.Tavily;
 using CitraiaBlazor.Modules.WebReader;
 using CitraiaBlazor.Modules.WebSearch;
+using CitraiaBlazor.Prompts;
 using CitraiaBlazor.Scheduler;
 using CitraiaBlazor.Services;
 
@@ -50,6 +51,7 @@ builder.Services.AddSingleton<ChatSessionRepository>();
 builder.Services.AddSingleton<EmbeddingClientFactory>();
 builder.Services.AddSingleton<MemoryRepository>();
 builder.Services.AddSingleton<MemoryService>();
+builder.Services.AddSingleton<PromptRepository>();
 builder.Services.AddSingleton<SlashCommands>();
 builder.Services.AddSingleton<ConversationCompactionService>();
 
@@ -140,6 +142,7 @@ builder.Services.AddSingleton<ModuleRegistry>();
 var app = builder.Build();
 
 app.Services.GetRequiredService<AppDatabase>().EnsureCreated();
+app.Services.GetRequiredService<PromptRepository>().SeedStartersOnce(); // the first run only: a deleted starter stays deleted
 
 // Fire-and-forget, not awaited - module startup (most notably McpModule's
 // stdio handshake with each configured server, which can legitimately take
@@ -212,6 +215,15 @@ app.MapGet("/export/{sessionId}", (string sessionId, ChatSessionRepository repos
 app.MapGet("/export-memories", (MemoryService memoryService) =>
     Results.File(System.Text.Encoding.UTF8.GetBytes(memoryService.ExportPack()), "application/json",
         $"citraia-memories-{DateTime.Now:yyyy-MM-dd}.json"));
+
+// Settings > Saved prompts: all of them (or one, by name) as a prompt pack (see Prompts/PromptPack.cs).
+app.MapGet("/export-prompts", (PromptRepository repository, string? name) =>
+{
+    var prompts = repository.ListAll();
+    if (!string.IsNullOrWhiteSpace(name)) prompts = prompts.Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
+    var fileName = string.IsNullOrWhiteSpace(name) ? $"citraia-prompts-{DateTime.Now:yyyy-MM-dd}.json" : $"citraia-prompt-{name}.json";
+    return Results.File(System.Text.Encoding.UTF8.GetBytes(PromptPack.Write(prompts)), "application/json", fileName);
+});
 
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();

@@ -13,6 +13,7 @@ using CitraiaAvalonia.Data;
 using CitraiaAvalonia.Knowledge;
 using CitraiaAvalonia.Memories;
 using CitraiaAvalonia.Modules;
+using CitraiaAvalonia.Prompts;
 using CitraiaAvalonia.Scheduler;
 using CitraiaAvalonia.Services;
 using CitraiaAvalonia.Views;
@@ -447,9 +448,12 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         ImageAttachmentService imageAttachmentService,
         ImageGenerationService imageGenerationService,
         AppSettingsStore settingsStore,
-        SlashCommands slashCommands)
+        SlashCommands slashCommands,
+        PromptRepository promptRepository)
     {
         _slashCommands = slashCommands;
+        _promptRepository = promptRepository;
+        _savedPrompts = promptRepository.ListAll();
         _settingsStore = settingsStore;
         _chatClient = chatClient;
         _managementClient = managementClient;
@@ -1542,7 +1546,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     private readonly SlashCommands _slashCommands;
 
     /// <summary>While a slash command is being typed: the commands that match, shown above the box to click on.</summary>
-    public List<SlashCommand> CommandSuggestions => SlashCommands.Suggestions(InputText);
+    public List<SlashCommand> CommandSuggestions => SlashCommands.Suggestions(InputText, _savedPrompts);
     public bool HasCommandSuggestions => CommandSuggestions.Count > 0;
 
     /// <summary>Whether the box holds a slash command (Enter then runs it, even while a reply is being worked on).</summary>
@@ -1554,8 +1558,121 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         var typed = (InputText ?? "").Trim();
         if (SlashCommands.Parse(typed) is not { } command) return;
         InputText = "";
+        _savedPrompts = _promptRepository.ListAll();
+        if (SlashCommands.ResolvePrompt(command.Name, _savedPrompts) is { } savedPrompt)
+        {
+            // One of the person's saved prompts: its text goes in the box.
+            await UsePromptAsync(savedPrompt, command.Argument);
+            return;
+        }
         var answer = await _slashCommands.RunAsync(command.Name, command.Argument, this);
         if (answer is not null) Messages.Add(new ChatMessageViewModel(isUser: false, initialText: answer) { CommandTyped = typed });
+    }
+
+    // --- Saved prompts (see Prompts/) ---------------------------------------------------------------------------------
+
+    private readonly PromptRepository _promptRepository;
+    private List<SavedPrompt> _savedPrompts;
+
+    /// <summary>The picker beside the message box is open.</summary>
+    [ObservableProperty] private bool _promptMenuOpen;
+
+    /// <summary>What is typed in the picker's search box.</summary>
+    [ObservableProperty] private string _promptSearch = "";
+
+    /// <summary>The saved prompts that match the picker's search words.</summary>
+    public List<PromptListItem> PromptsShown
+    {
+        get
+        {
+            var words = PromptSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+            return _savedPrompts
+                .Where(p => words.All(w => $"{p.Name} {p.Description} {p.Body}".Contains(w, StringComparison.OrdinalIgnoreCase)))
+                .Select(p => new PromptListItem(p))
+                .ToList();
+        }
+    }
+
+    public bool HasNoPromptsShown => PromptsShown.Count == 0;
+    public string NoPromptsText => PromptSearch.Trim().Length > 0 ? "No saved prompts match." : "No saved prompts yet.";
+
+    partial void OnPromptSearchChanged(string value) => NotifyPromptsShown();
+
+    partial void OnPromptMenuOpenChanged(bool value)
+    {
+        if (!value) return;
+        _savedPrompts = _promptRepository.ListAll(); // each time the menu opens it starts with the whole list, as it is now
+        PromptSearch = "";
+        NotifyPromptsShown();
+    }
+
+    private void NotifyPromptsShown()
+    {
+        OnPropertyChanged(nameof(PromptsShown));
+        OnPropertyChanged(nameof(HasNoPromptsShown));
+        OnPropertyChanged(nameof(NoPromptsText));
+    }
+
+    [RelayCommand]
+    private void TogglePromptMenu() => PromptMenuOpen = !PromptMenuOpen;
+
+    [RelayCommand]
+    private async Task PickPromptAsync(PromptListItem? item)
+    {
+        PromptMenuOpen = false;
+        if (item is not null) await UsePromptAsync(item.Prompt, "");
+    }
+
+    /// <summary>The picker's "Manage saved prompts..." opens Settings on that section.</summary>
+    [RelayCommand]
+    private void ManagePrompts()
+    {
+        PromptMenuOpen = false;
+        var window = _settingsWindowFactory();
+        if (window.DataContext is SettingsViewModel settingsViewModel) settingsViewModel.SelectedSection = "Saved prompts";
+        window.Closed += (_, _) =>
+        {
+            _savedPrompts = _promptRepository.ListAll();
+            OnPropertyChanged(nameof(CommandSuggestions));
+            OnPropertyChanged(nameof(HasCommandSuggestions));
+            RefreshKnowledgeBases();
+            RefreshModuleStatusDisplay();
+            AvatarSettingsChanged?.Invoke();
+        };
+        window.Show();
+    }
+
+    private bool CanSendPromptNow(SavedPrompt prompt) =>
+        prompt.SendNow && !IsBusy && string.IsNullOrWhiteSpace(InputText) && !string.IsNullOrWhiteSpace(SelectedModel) && AttachedImageVisionWarningText is null;
+
+    /// <summary>
+    /// Puts a saved prompt's text in the message box, asking for any variable that has no value yet. Whatever was typed
+    /// after "/name" fills the first variable (or, for a prompt with none, is added under the text). A prompt marked
+    /// "send at once" is sent straight away, but only when the box is empty and the assistant is not busy, so nothing is
+    /// ever sent together with something half typed.
+    /// </summary>
+    private async Task UsePromptAsync(SavedPrompt prompt, string rest)
+    {
+        var needed = PromptTemplate.Variables(prompt.Body);
+        var values = SlashCommands.PromptValues(prompt, rest);
+        if (PromptTemplate.Missing(prompt.Body, values).Count > 0)
+        {
+            var answered = await PromptValuesDialog.ShowAsync(prompt, needed, values, CanSendPromptNow(prompt) ? "Send" : "Insert");
+            if (answered is null) return;
+            values = answered;
+        }
+        var text = PromptTemplate.Fill(prompt.Body, values);
+        if (needed.Count == 0 && rest.Length > 0) text += "\n\n" + rest;
+        var draft = (InputText ?? "").Trim();
+        if (CanSendPromptNow(prompt))
+        {
+            // A prompt that begins with a slash would otherwise be taken for a command: "//" sends a real slash.
+            InputText = text.TrimStart().StartsWith('/') ? "/" + text : text;
+            await SendAsync();
+            return;
+        }
+        InputText = draft.Length > 0 ? draft + "\n\n" + text : text;
+        CommandPicked?.Invoke(); // the window puts the cursor back in the box
     }
 
     [RelayCommand]
