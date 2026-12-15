@@ -129,6 +129,7 @@ public partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool _personaNoLists;
     [ObservableProperty] private bool _personaNoFlattery;
     [ObservableProperty] private bool _personaNoEmDashes;
+    [ObservableProperty] private bool _personaNoContrastPhrasing;
     [ObservableProperty] private string _personaCustomInstructions = "";
 
     public ObservableCollection<string> PersonaToneOptions { get; } = ["Default", "Casual", "Formal", "Warm", "Concise", "Direct", "Chat-like"];
@@ -353,6 +354,7 @@ public partial class SettingsViewModel : ObservableObject
         PersonaNoLists = _settings.Persona.NoLists;
         PersonaNoFlattery = _settings.Persona.NoFlattery;
         PersonaNoEmDashes = _settings.Persona.NoEmDashes;
+        PersonaNoContrastPhrasing = _settings.Persona.NoContrastPhrasing;
         PersonaCustomInstructions = _settings.Persona.CustomInstructions;
 
         ImageGenModelId = _settings.ImageGen.ModelId;
@@ -1132,6 +1134,7 @@ public partial class SettingsViewModel : ObservableObject
         _settings.Persona.NoLists = PersonaNoLists;
         _settings.Persona.NoFlattery = PersonaNoFlattery;
         _settings.Persona.NoEmDashes = PersonaNoEmDashes;
+        _settings.Persona.NoContrastPhrasing = PersonaNoContrastPhrasing;
         _settings.Persona.CustomInstructions = PersonaCustomInstructions.Trim();
 
         foreach (var module in Modules)

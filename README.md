@@ -115,7 +115,7 @@ Settings -> Persona lets the assistant "learn" who it's talking to - a standing 
 
 - Identity - a name and personality for the assistant
 - About you - a short standing bio, included on every turn unconditionally
-- Writing style - tone, length, emoji use and vocabulary, formatting to avoid (Markdown, headers, tables, lists), habits to avoid (flattery, em dashes), plus free text for anything else
+- Writing style - tone, length, emoji use and vocabulary, formatting to avoid (Markdown, headers, tables, lists), habits to avoid (flattery, em dashes, the "not just X, it's Y" phrasing), plus free text for anything else
 
 ## Modules
 

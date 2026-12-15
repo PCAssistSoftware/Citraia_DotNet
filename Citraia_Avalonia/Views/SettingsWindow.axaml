@@ -236,7 +236,8 @@
                         <TextBlock Text="Habits to avoid" Foreground="{DynamicResource TextMuted}" FontSize="12" />
                         <WrapPanel Margin="0,0,0,10">
                             <CheckBox IsChecked="{Binding PersonaNoFlattery}" Content="No flattery or praise" Margin="0,0,16,0" />
-                            <CheckBox IsChecked="{Binding PersonaNoEmDashes}" Content="No em dashes" />
+                            <CheckBox IsChecked="{Binding PersonaNoEmDashes}" Content="No em dashes" Margin="0,0,16,0" />
+                            <CheckBox IsChecked="{Binding PersonaNoContrastPhrasing}" Content="No &quot;not just X, it's Y&quot;" />
                         </WrapPanel>
 
                         <TextBlock Text="Other instructions" Foreground="{DynamicResource TextMuted}" FontSize="12" />

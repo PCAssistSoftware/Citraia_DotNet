@@ -125,6 +125,7 @@ public class PersonaSettings
     public bool NoLists { get; set; }
     public bool NoFlattery { get; set; }
     public bool NoEmDashes { get; set; }
+    public bool NoContrastPhrasing { get; set; }
     public string CustomInstructions { get; set; } = "";
 }
 
@@ -269,6 +270,7 @@ public class AppSettings
         target.Persona.NoLists = Persona.NoLists;
         target.Persona.NoFlattery = Persona.NoFlattery;
         target.Persona.NoEmDashes = Persona.NoEmDashes;
+        target.Persona.NoContrastPhrasing = Persona.NoContrastPhrasing;
         target.Persona.CustomInstructions = Persona.CustomInstructions;
 
         target.Backup.IntervalDays = Backup.IntervalDays;

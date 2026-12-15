@@ -54,6 +54,7 @@ public static class WritingStyle
         if (formatting.Length > 0) lines.Add($"- Formatting: {formatting}.");
         if (persona.NoFlattery) lines.Add("- Do not open with praise or agreement such as \"You're absolutely right\" or \"Great question\".");
         if (persona.NoEmDashes) lines.Add("- Do not use em dashes (the long dash); use commas or full stops instead.");
+        if (persona.NoContrastPhrasing) lines.Add("- Do not use the \"it's not just X, it's Y\" construction (or \"not only X but Y\"); state the point directly.");
         if (!string.IsNullOrWhiteSpace(persona.CustomInstructions)) lines.Add($"- Also: {persona.CustomInstructions.Trim()}");
 
         return lines.Count == 0 ? null : "Writing style:\n" + string.Join("\n", lines);
