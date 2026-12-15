@@ -42,6 +42,7 @@ builder.Services.AddSingleton<LemonadeChatClientFactory>();
 builder.Services.AddSingleton<IChatClient>(sp =>
     sp.GetRequiredService<LemonadeChatClientFactory>().CreateChatClient());
 builder.Services.AddSingleton<LemonadeManagementClient>();
+builder.Services.AddSingleton<SpeechService>();
 builder.Services.AddSingleton<LemonadeLogClient>();
 builder.Services.AddSingleton<ChatSessionRepository>();
 
@@ -223,6 +224,29 @@ app.MapGet("/export-prompts", (PromptRepository repository, string? name) =>
     if (!string.IsNullOrWhiteSpace(name)) prompts = prompts.Where(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase)).ToList();
     var fileName = string.IsNullOrWhiteSpace(name) ? $"citraia-prompts-{DateTime.Now:yyyy-MM-dd}.json" : $"citraia-prompt-{name}.json";
     return Results.File(System.Text.Encoding.UTF8.GetBytes(PromptPack.Write(prompts)), "application/json", fileName);
+});
+
+// Dictation: the browser posts a WAV recording, the words come back as {"text": ...} (see Services/SpeechService.cs).
+app.MapPost("/api/dictate", async (HttpRequest request, SpeechService speech, AppSettings appSettings, CancellationToken cancellationToken) =>
+{
+    if (!appSettings.Speech.Enabled) return Results.Json(new { error = "Dictation is switched off (Settings > Speech)." }, statusCode: 409);
+    const string tooLong = "That recording is too long. Dictate in shorter pieces.";
+    if (request.ContentLength is > SpeechService.MaxAudioBytes) return Results.Json(new { error = tooLong }, statusCode: 413);
+    using var buffer = new MemoryStream();
+    var chunk = new byte[81920];
+    int read;
+    while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+    {
+        buffer.Write(chunk, 0, read);
+        if (buffer.Length > SpeechService.MaxAudioBytes) return Results.Json(new { error = tooLong }, statusCode: 413);
+    }
+    try { return Results.Json(new { text = await speech.TranscribeAsync(buffer.ToArray(), cancellationToken) }); }
+    catch (SpeechException ex) { return Results.Json(new { error = ex.Message }, statusCode: 422); }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        app.Logger.LogError(ex, "Dictation failed");
+        return Results.Json(new { error = "Dictation failed (see the log)." }, statusCode: 500);
+    }
 });
 
 app.MapRazorComponents<App>()

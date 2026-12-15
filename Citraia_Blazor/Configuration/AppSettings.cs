@@ -39,6 +39,18 @@ public class ImageGenSettings
     public int Seed { get; set; } = -1;
 }
 
+public class SpeechSettings
+{
+    /// <summary>Show the microphone button beside the message box.</summary>
+    public bool Enabled { get; set; } = true;
+
+    /// <summary>The speech-to-text model; empty = a Whisper model Lemonade has downloaded.</summary>
+    public string ModelId { get; set; } = "";
+
+    /// <summary>Whisper's short language code ("en"); empty lets the model decide.</summary>
+    public string Language { get; set; } = "";
+}
+
 public class AppDataSettings
 {
     /// <summary>
@@ -211,6 +223,7 @@ public class AppSettings
     public MemorySettings Memory { get; set; } = new();
     public ModuleSettings Modules { get; set; } = new();
     public ImageGenSettings ImageGen { get; set; } = new();
+    public SpeechSettings Speech { get; set; } = new();
     public AssistantSettings Assistant { get; set; } = new();
     public PersonaSettings Persona { get; set; } = new();
     public BackupSettings Backup { get; set; } = new();
@@ -254,6 +267,10 @@ public class AppSettings
         target.ImageGen.Steps = ImageGen.Steps;
         target.ImageGen.CfgScale = ImageGen.CfgScale;
         target.ImageGen.Seed = ImageGen.Seed;
+
+        target.Speech.Enabled = Speech.Enabled;
+        target.Speech.ModelId = Speech.ModelId;
+        target.Speech.Language = Speech.Language;
 
         target.Assistant.SystemPrompt = Assistant.SystemPrompt;
         target.Assistant.MaxReplyTokens = Assistant.MaxReplyTokens;

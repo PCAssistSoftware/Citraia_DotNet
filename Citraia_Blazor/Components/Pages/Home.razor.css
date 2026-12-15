@@ -1372,6 +1372,17 @@
     color: var(--text);
 }
 
+/* The dictation button while it is recording. */
+.mic-btn.recording {
+    color: var(--danger);
+    border-color: var(--danger);
+}
+
+.mic-btn:disabled {
+    opacity: 0.6;
+    cursor: progress;
+}
+
 /* ::deep - the <input> is rendered by the InputFile child component, which scoped CSS doesn't reach on its own. */
 .attach-btn ::deep input {
     position: absolute;

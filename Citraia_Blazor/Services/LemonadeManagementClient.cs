@@ -27,6 +27,10 @@ public class LemonadeModelInfo
     [JsonPropertyName("max_context_window")]
     public int MaxContextWindow { get; set; }
 
+    /// <summary>A speech-to-text model (Whisper and similar).</summary>
+    [JsonIgnore]
+    public bool IsTranscription => Labels.Any(l => string.Equals(l, "transcription", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Backend family, e.g. "llamacpp"/"sd-cpp"/"thenoise" - present for every downloaded model whether currently loaded or not.</summary>
     [JsonPropertyName("recipe")]
     public string? Recipe { get; set; }
@@ -189,6 +193,53 @@ public class LemonadeManagementClient
     {
         var response = await _httpClient.GetFromJsonAsync<LemonadeModelsResponse>("models", cancellationToken);
         return response?.Data.Where(m => m.Downloaded).ToList() ?? [];
+    }
+
+    /// <summary>
+    /// Turns a WAV recording (16 kHz, one channel) into text with a speech-to-text model, through Lemonade's
+    /// /audio/transcriptions. The first call may also load the model, so it can be slow.
+    /// </summary>
+    public async Task<string> TranscribeAsync(byte[] wav, string model, string language, CancellationToken cancellationToken)
+    {
+        using var form = new MultipartFormDataContent
+        {
+            { new StringContent(model), "model" },
+            { new StringContent("json"), "response_format" },
+        };
+        if (!string.IsNullOrWhiteSpace(language)) form.Add(new StringContent(language), "language");
+        var file = new ByteArrayContent(wav);
+        file.Headers.ContentType = new MediaTypeHeaderValue("audio/wav");
+        form.Add(file, "file", "dictation.wav");
+
+        HttpResponseMessage response;
+        try { response = await _httpClient.PostAsync("audio/transcriptions", form, cancellationToken); }
+        catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade to transcribe the recording: {ex.Message}"); }
+        using (response)
+        {
+            var body = await response.Content.ReadAsStringAsync(cancellationToken);
+            if (!response.IsSuccessStatusCode)
+                throw new SpeechException($"Lemonade could not turn the recording into text with '{model}': {ServerMessage(body, (int)response.StatusCode)}");
+            try
+            {
+                using var doc = System.Text.Json.JsonDocument.Parse(body);
+                return doc.RootElement.GetProperty("text").GetString() ?? "";
+            }
+            catch (Exception ex) when (ex is System.Text.Json.JsonException or KeyNotFoundException or InvalidOperationException)
+            {
+                throw new SpeechException("Lemonade's answer did not contain any text.");
+            }
+        }
+    }
+
+    private static string ServerMessage(string body, int status)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(body);
+            var error = doc.RootElement.GetProperty("error");
+            return error.ValueKind == System.Text.Json.JsonValueKind.String ? error.GetString() ?? $"HTTP {status}" : error.GetProperty("message").GetString() ?? $"HTTP {status}";
+        }
+        catch (Exception) { return $"HTTP {status}"; }
     }
 
     public async Task<LemonadeHealthInfo?> GetHealthAsync(CancellationToken cancellationToken)

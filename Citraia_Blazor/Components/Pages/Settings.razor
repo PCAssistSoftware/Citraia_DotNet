@@ -198,6 +198,27 @@
                     </div>
                 </section>
             }
+            else if (_selectedSection == "Speech")
+            {
+                <section class="settings-section">
+                    <h3>Speech</h3>
+                    <div class="toggle-row">
+                        <label class="switch">
+                            <input type="checkbox" id="speech-enabled" checked="@_edited.Speech.Enabled"
+                                   @onchange="e => _edited.Speech.Enabled = (bool)e.Value!" />
+                            <span class="slider"></span>
+                        </label>
+                        <label class="toggle-text" for="speech-enabled">
+                            <span class="module-name">Microphone button</span>
+                            <span class="module-description">Show the dictation button beside the message box</span>
+                        </label>
+                    </div>
+                    <label>Speech-to-text model (blank = a Whisper model Lemonade has downloaded)<input id="speech-model" @bind="_edited.Speech.ModelId" placeholder="Whisper-Base" /></label>
+                    <label>Language (optional, for example en)<input id="speech-language" @bind="_edited.Speech.Language" placeholder="en" /></label>
+                    <p class="settings-help">The microphone button records in your browser and sends the recording to your own Lemonade Server, which turns it into text. Nothing goes to any other service. A short language code makes the model quicker and surer; leave it blank to let the model decide.</p>
+                    <p class="settings-help">Your browser only allows the microphone on a secure address (https:// or localhost). From another computer over plain http, tunnel the port over SSH or allow the address in the browser's own settings: Chrome <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, Edge <code>edge://flags/#unsafely-treat-insecure-origin-as-secure</code>; add this page's address, for example http://server:5031, enable the flag and relaunch. Only do that on your own network.</p>
+                </section>
+            }
             else if (_selectedSection == "Interface")
             {
                 <section class="settings-section">
@@ -380,7 +401,7 @@
     private static readonly string[] Sections =
     [
         "Lemonade", "Assistant", "Persona", "Saved prompts", "Interface", "Storage", "Web search", "File system access",
-        "Image generation", "Memories", "Auto-backup", "Modules",
+        "Image generation", "Speech", "Memories", "Auto-backup", "Modules",
         "Knowledge Bases", "MCP Servers", "Scheduler",
     ];
 
@@ -486,6 +507,8 @@
             e.Persona.Vocabulary = string.IsNullOrWhiteSpace(e.Persona.Vocabulary) ? "Default" : e.Persona.Vocabulary;
             e.Persona.CustomInstructions = e.Persona.CustomInstructions.Trim();
             e.ImageGen.ModelId = e.ImageGen.ModelId.Trim();
+            e.Speech.ModelId = e.Speech.ModelId.Trim();
+            e.Speech.Language = e.Speech.Language.Trim();
             e.Backup.BackupFolder = e.Backup.BackupFolder.Trim();
             e.AppData.DataFolder = e.AppData.DataFolder.Trim();
 

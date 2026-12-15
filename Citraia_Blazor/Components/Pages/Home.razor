@@ -329,6 +329,10 @@
         {
             <div class="attach-error">@_attachError</div>
         }
+        @if (!string.IsNullOrEmpty(_micNote))
+        {
+            <div class="attach-error" id="mic-note">@_micNote</div>
+        }
         @if (AttachedImageVisionWarningText is not null)
         {
             <div class="attach-error">@AttachedImageVisionWarningText</div>
@@ -378,6 +382,12 @@
                     </div>
                 }
             </div>
+            @if (Settings.Speech.Enabled)
+            {
+                <button class="icon-btn mic-btn @(_micRecording ? "recording" : "")" id="mic-button" disabled="@_micWorking" @onclick="MicClickedAsync"
+                        title="@(_micRecording ? "Stop and write out what you said" : _micWorking ? "Turning your words into text..." : "Dictate a message")"
+                        aria-label="Dictate a message"><Icon Name="@(_micRecording ? "stop" : "mic")" Size="18" /></button>
+            }
             <label class="icon-btn attach-btn" title="Attach a file or image"><Icon Name="paperclip" Size="18" /><InputFile OnChange="OnAttachFile" class="attach-input" /></label>
             @if (IsKnowledgeModuleEnabled)
             {
@@ -1802,6 +1812,62 @@
     }
 
     private void OnInputTyped() => _avatar?.Typing();
+
+    // --- Dictation (see Services/SpeechService.cs and lemon.mic in lemon.js) ---------------------------------------
+
+    private bool _micRecording;
+    private bool _micWorking;
+    private string? _micNote;
+
+    private sealed class MicResult
+    {
+        public bool Ok { get; set; }
+        public string? Error { get; set; }
+        public string? Message { get; set; }
+        public string? Text { get; set; }
+    }
+
+    private async Task MicClickedAsync()
+    {
+        if (_micWorking) return;
+        _micNote = null;
+        try
+        {
+            if (!_micRecording)
+            {
+                var started = await JS.InvokeAsync<MicResult>("lemon.mic.start");
+                if (started.Ok) _micRecording = true;
+                else _micNote = SpeechMessages.Describe(started.Error ?? "failed");
+                return;
+            }
+
+            _micRecording = false;
+            _micWorking = true;
+            StateHasChanged();
+            // The first dictation may also have to load the speech model, so allow a long wait.
+            using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+            var result = await JS.InvokeAsync<MicResult>("lemon.mic.stop", timeout.Token);
+            if (result.Text is not null)
+            {
+                if (result.Text.Trim().Length == 0) _micNote = "Nothing was heard.";
+                else
+                {
+                    _inputText = SpeechMessages.Join(_inputText, result.Text);
+                    try { await _inputBox.FocusAsync(); } catch (Exception ex) when (ex is JSException or InvalidOperationException) { }
+                }
+            }
+            else _micNote = SpeechMessages.Describe(result.Error ?? "failed", result.Message);
+        }
+        catch (Exception ex) when (ex is JSException or TaskCanceledException or JSDisconnectedException)
+        {
+            _micRecording = false;
+            _micNote = SpeechMessages.Describe("server", "The words took too long to arrive.");
+        }
+        finally
+        {
+            _micWorking = false;
+        }
+    }
 
     private void SendToAvatar(object message)
     {

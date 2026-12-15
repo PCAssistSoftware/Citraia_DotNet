@@ -6,6 +6,101 @@ window.lemon = {
         if (frame && frame.contentWindow) frame.contentWindow.postMessage(message, '*');
     },
 
+    // Dictation: records the microphone, turns it into a 16 kHz mono WAV in the browser and posts it to /api/dictate.
+    // The samples are kept at the sound card's own rate and averaged down at the end, which works in every browser.
+    mic: (function () {
+        const TARGET_RATE = 16000, MAX_SECONDS = 600;
+        let stream = null, context = null, source = null, node = null, chunks = [], rate = TARGET_RATE, kept = 0;
+
+        function release() {
+            if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) { } }
+            if (source) { try { source.disconnect(); } catch (e) { } }
+            if (stream) { stream.getTracks().forEach(t => t.stop()); }
+            if (context) { try { context.close(); } catch (e) { } }
+            node = source = stream = context = null;
+        }
+        function toWav(samples) {
+            const buffer = new ArrayBuffer(44 + samples.length * 2), view = new DataView(buffer);
+            const text = (at, s) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
+            text(0, 'RIFF'); view.setUint32(4, 36 + samples.length * 2, true); text(8, 'WAVE'); text(12, 'fmt ');
+            view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+            view.setUint32(24, TARGET_RATE, true); view.setUint32(28, TARGET_RATE * 2, true);
+            view.setUint16(32, 2, true); view.setUint16(34, 16, true); text(36, 'data');
+            view.setUint32(40, samples.length * 2, true);
+            for (let i = 0; i < samples.length; i++) {
+                const s = Math.max(-1, Math.min(1, samples[i]));
+                view.setInt16(44 + i * 2, s < 0 ? s * 0x8000 : s * 0x7fff, true);
+            }
+            return new Blob([buffer], { type: 'audio/wav' });
+        }
+        function resample(all, from) {
+            if (from === TARGET_RATE) return all;
+            const ratio = from / TARGET_RATE, out = new Float32Array(Math.floor(all.length / ratio));
+            for (let i = 0; i < out.length; i++) {
+                const a = Math.floor(i * ratio), b = Math.min(all.length, Math.max(a + 1, Math.floor((i + 1) * ratio)));
+                let sum = 0;
+                for (let j = a; j < b; j++) sum += all[j];
+                out[i] = sum / (b - a);
+            }
+            return out;
+        }
+        function joined() {
+            const all = new Float32Array(kept);
+            let at = 0;
+            chunks.forEach(c => { all.set(c, at); at += c.length; });
+            return all;
+        }
+        return {
+            async start() {
+                if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { error: 'insecure' };
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+                } catch (e) {
+                    const name = e && e.name;
+                    if (name === 'NotAllowedError' || name === 'SecurityError') return { error: 'denied' };
+                    if (name === 'NotFoundError' || name === 'OverconstrainedError') return { error: 'nomic' };
+                    return { error: 'failed' };
+                }
+                try {
+                    const Context = window.AudioContext || window.webkitAudioContext;
+                    context = new Context();
+                    rate = context.sampleRate;
+                    source = context.createMediaStreamSource(stream);
+                    node = context.createScriptProcessor(4096, 1, 1);
+                    chunks = []; kept = 0;
+                    node.onaudioprocess = ev => {
+                        if (kept >= MAX_SECONDS * rate) return;
+                        const copy = new Float32Array(ev.inputBuffer.getChannelData(0));
+                        chunks.push(copy); kept += copy.length;
+                    };
+                    source.connect(node);
+                    node.connect(context.destination); // a processor only runs while it is connected onwards
+                    if (context.state === 'suspended') await context.resume();
+                } catch (e) {
+                    release();
+                    return { error: 'failed' };
+                }
+                return { ok: true };
+            },
+            async stop() {
+                const all = joined();
+                release();
+                chunks = []; kept = 0;
+                if (all.length < rate * 0.3) return { error: 'short' };
+                const wav = toWav(resample(all, rate));
+                try {
+                    const response = await fetch('/api/dictate', { method: 'POST', body: wav, credentials: 'same-origin', headers: { 'Content-Type': 'audio/wav' } });
+                    const data = await response.json().catch(() => ({}));
+                    if (!response.ok) return { error: 'server', message: data.error || ('HTTP ' + response.status) };
+                    return { text: data.text || '' };
+                } catch (e) {
+                    return { error: 'server', message: 'The app could not be reached.' };
+                }
+            },
+            cancel() { release(); chunks = []; kept = 0; },
+        };
+    })(),
+
     // Enter sends, Shift+Enter inserts a newline (matches the desktop apps).
     // Has to be a real DOM listener: a Blazor @onkeydown can't conditionally
     // preventDefault in time, since the round trip to the server is async.

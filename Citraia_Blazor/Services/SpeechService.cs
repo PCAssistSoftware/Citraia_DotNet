@@ -1,0 +1,70 @@
+using CitraiaBlazor.Configuration;
+
+namespace CitraiaBlazor.Services;
+
+/// <summary>Dictation failed; the message says why and is fit to show as it is.</summary>
+public class SpeechException(string message) : Exception(message);
+
+/// <summary>
+/// Dictation: the microphone button records in the browser and posts a small WAV file to /api/dictate, which
+/// hands it to this service, which asks a speech-to-text model on Lemonade (usually Whisper) for the words. The
+/// recording goes no further than your own Lemonade Server.
+/// </summary>
+public class SpeechService(LemonadeManagementClient client, AppSettings settings)
+{
+    /// <summary>16 kHz, 16-bit, one channel is 32,000 bytes a second, so a little over twelve minutes.</summary>
+    public const int MaxAudioBytes = 25_000_000;
+
+    public const string NoModel =
+        "Lemonade has no speech-to-text model downloaded. Download one in Lemonade (Whisper-Base is small and a good start), then try again.";
+
+    // Used when no model is chosen: Base is quick and good enough for ordinary speech, the larger ones follow.
+    private static readonly string[] PreferredModels =
+        ["Whisper-Base", "Whisper-Small", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Tiny", "Whisper-Large-v3"];
+
+    /// <summary>The best of these model names to use when none was chosen, or null if there are none.</summary>
+    public static string? Preferred(IEnumerable<string> names) =>
+        names.OrderBy(n => { var i = Array.IndexOf(PreferredModels, n); return i < 0 ? 99 : i; }).FirstOrDefault();
+
+    public async Task<string> TranscribeAsync(byte[] wav, CancellationToken cancellationToken)
+    {
+        if (wav.Length == 0) throw new SpeechException("Nothing was recorded.");
+        if (wav.Length > MaxAudioBytes) throw new SpeechException("That recording is too long. Dictate in shorter pieces.");
+        var model = settings.Speech.ModelId.Trim();
+        if (model.Length == 0)
+        {
+            List<LemonadeModelInfo> models;
+            try { models = await client.ListDownloadedModelsAsync(cancellationToken); }
+            catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade: {ex.Message}"); }
+            model = Preferred(models.Where(m => m.IsTranscription).Select(m => m.Id)) ?? throw new SpeechException(NoModel);
+        }
+        return (await client.TranscribeAsync(wav, model, settings.Speech.Language.Trim(), cancellationToken)).Trim();
+    }
+}
+
+/// <summary>The sentences shown when the microphone cannot be used, and the rule for adding words to the message box.</summary>
+public static class SpeechMessages
+{
+    public const string Insecure =
+        "The browser only allows the microphone on a secure address (https://, or localhost). This page was opened from a plain http:// address on another computer, so the browser blocks it. Either open the app as http://localhost, tunnel the port over SSH, serve it over https, or tell this browser to trust the address (Chrome: chrome://flags/#unsafely-treat-insecure-origin-as-secure, Edge: edge://flags/#unsafely-treat-insecure-origin-as-secure; add this page's address, for example http://server:8080, enable the flag and relaunch). Only do that on your own network.";
+
+    public static string Describe(string? code, string? message = null) => code switch
+    {
+        "insecure" => Insecure,
+        "denied" => "The browser did not allow the microphone. Allow it for this site (the icon beside the address) and try again.",
+        "nomic" => "No microphone was found on this computer.",
+        "failed" => "The microphone could not be started.",
+        "short" => "That was too short to hear anything. Press the microphone, speak, then press it again.",
+        "server" => string.IsNullOrWhiteSpace(message) ? "The recording could not be turned into text." : message,
+        _ => "Dictation failed.",
+    };
+
+    /// <summary>Adds dictated text after what is already in the message box, with one space between when needed.</summary>
+    public static string Join(string existing, string text)
+    {
+        text = text.Trim();
+        if (text.Length == 0) return existing;
+        if (existing.Length == 0 || char.IsWhiteSpace(existing[^1])) return existing + text;
+        return existing + " " + text;
+    }
+}
