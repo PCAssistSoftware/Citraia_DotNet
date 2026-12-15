@@ -1365,6 +1365,12 @@
     cursor: pointer;
     position: relative;
     flex-shrink: 0;
+    padding: 0; /* the browser's own button padding squeezed the icon narrow */
+}
+
+/* The icon is drawn by a child component, so the plain .icon rule above does not reach it from here. */
+.icon-btn ::deep .icon {
+    flex-shrink: 0;
 }
 
 .icon-btn:hover {

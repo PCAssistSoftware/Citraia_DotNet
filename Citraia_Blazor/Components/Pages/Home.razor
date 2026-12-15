@@ -362,7 +362,7 @@
 
         <div class="input-row">
             <div class="prompt-picker">
-                <button class="icon-btn prompt-btn" id="prompts-button" title="Saved prompts" aria-label="Saved prompts" @onclick="TogglePromptMenu"><Icon Name="bookmark" Size="18" /></button>
+                <button class="icon-btn prompt-btn" id="prompts-button" title="Saved prompts" aria-label="Saved prompts" @onclick="TogglePromptMenu"><Icon Name="bookmark" Size="22" /></button>
                 @if (_promptMenuOpen)
                 {
                     <div class="prompt-menu-backdrop" @onclick="() => _promptMenuOpen = false"></div>
@@ -386,9 +386,9 @@
             {
                 <button class="icon-btn mic-btn @(_micRecording ? "recording" : "")" id="mic-button" disabled="@_micWorking" @onclick="MicClickedAsync"
                         title="@(_micRecording ? "Stop and write out what you said" : _micWorking ? "Turning your words into text..." : "Dictate a message")"
-                        aria-label="Dictate a message"><Icon Name="@(_micRecording ? "stop" : "mic")" Size="18" /></button>
+                        aria-label="Dictate a message"><Icon Name="@(_micRecording ? "stop" : "mic")" Size="22" /></button>
             }
-            <label class="icon-btn attach-btn" title="Attach a file or image"><Icon Name="paperclip" Size="18" /><InputFile OnChange="OnAttachFile" class="attach-input" /></label>
+            <label class="icon-btn attach-btn" title="Attach a file or image"><Icon Name="paperclip" Size="22" /><InputFile OnChange="OnAttachFile" class="attach-input" /></label>
             @if (IsKnowledgeModuleEnabled)
             {
                 @* Which knowledge base (if any) this chat uses - down here beside the input like the Avalonia/WPF apps; hidden when the Knowledge Bases module is off. *@
