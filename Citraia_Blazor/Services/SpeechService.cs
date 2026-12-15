@@ -16,19 +16,19 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
     public const int MaxAudioBytes = 25_000_000;
 
     public const string NoModel =
-        "Lemonade has no speech-to-text model downloaded. Download one in Lemonade (Whisper-Base is small and a good start), then try again.";
+        "Lemonade has no speech-to-text model downloaded. Download one in Lemonade (Whisper-Small is a good start), then try again.";
 
     // Used when no model is chosen: Base is quick and good enough for ordinary speech, the larger ones follow.
     private static readonly string[] PreferredModels =
-        ["Whisper-Base", "Whisper-Small", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Tiny", "Whisper-Large-v3"];
+        ["Whisper-Small", "Moonshine-Small-Streaming", "Whisper-Base", "Moonshine-Medium-Streaming", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Tiny", "Whisper-Large-v3"];
 
     public const string NoLiveModel =
-        "Lemonade has no model downloaded that can transcribe live. Download one in Lemonade (for example Moonshine-Small-Streaming or Whisper-Base), then try again.";
+        "Lemonade has no model downloaded that can transcribe live. Download one in Lemonade (for example Whisper-Small or Moonshine-Small-Streaming), then try again.";
 
-    // For live dictation: the Moonshine streaming models are built for it, Whisper works too.
+    // For live dictation: Whisper Small (graphics chip, keeps punctuation), then the quicker Moonshine on the processor.
     private static readonly string[] PreferredLiveModels =
     [
-        "Moonshine-Small-Streaming", "Moonshine-Medium-Streaming", "Whisper-Base", "Whisper-Small", "Moonshine-Tiny-Streaming",
+        "Whisper-Small", "Moonshine-Small-Streaming", "Whisper-Base", "Moonshine-Medium-Streaming", "Moonshine-Tiny-Streaming",
         "Whisper-Tiny", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Large-v3",
     ];
 
