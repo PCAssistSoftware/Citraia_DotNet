@@ -52,7 +52,18 @@ public partial class ScheduledJobRowViewModel : ObservableObject
     [ObservableProperty]
     private string _selectedSearchEngine = "";
 
+    /// <summary>"None" first, then each knowledge base the job could draw on.</summary>
+    public List<JobKnowledgeChoice> KnowledgeChoices { get; set; } = [];
+
+    /// <summary>Whether there is any knowledge base to choose (the module is on and one exists, or the job already names one).</summary>
+    public bool HasKnowledge { get; set; }
+
+    [ObservableProperty]
+    private JobKnowledgeChoice? _selectedKnowledgeBase;
+
     public Action? PersistToolChoices { get; set; }
+
+    partial void OnSelectedKnowledgeBaseChanged(JobKnowledgeChoice? value) => PersistToolChoices?.Invoke();
 
     partial void OnSelectedSearchEngineChanged(string value) => PersistToolChoices?.Invoke();
 

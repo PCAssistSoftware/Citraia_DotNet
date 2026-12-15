@@ -38,6 +38,9 @@ public class ScheduledJob
 
     /// <summary>The search and page-reading service for this job; "" = the one in Settings.</summary>
     public string SearchEngine { get; set; } = "";
+
+    /// <summary>The knowledge base this job draws on (its reference documents); "" = none.</summary>
+    public string KnowledgeBaseId { get; set; } = "";
 }
 
 /// <summary>
@@ -103,13 +106,14 @@ public class SchedulerRepository(AppDatabase database)
         command.ExecuteNonQuery();
     }
 
-    public void SetToolChoices(string id, IEnumerable<string> toolsOff, string searchEngine)
+    public void SetToolChoices(string id, IEnumerable<string> toolsOff, string searchEngine, string knowledgeBaseId)
     {
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "UPDATE ScheduledJobs SET ToolsOffJson = @off, SearchEngine = @engine WHERE Id = @id;";
+        command.CommandText = "UPDATE ScheduledJobs SET ToolsOffJson = @off, SearchEngine = @engine, KnowledgeBaseId = @kb WHERE Id = @id;";
         command.Parameters.AddWithValue("@off", JsonSerializer.Serialize(toolsOff.Order()));
         command.Parameters.AddWithValue("@engine", searchEngine);
+        command.Parameters.AddWithValue("@kb", knowledgeBaseId);
         command.Parameters.AddWithValue("@id", id);
         command.ExecuteNonQuery();
     }
@@ -142,7 +146,7 @@ public class SchedulerRepository(AppDatabase database)
         var results = new List<ScheduledJob>();
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
-        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds, AllowUnattendedTools, ToolsOffJson, SearchEngine FROM ScheduledJobs ORDER BY CreatedAt ASC;";
+        command.CommandText = "SELECT Id, Name, CronExpression, Prompt, IsEnabled, LastRunAt, NextRunAt, CreatedAt, ModelId, LastStatus, LastDurationSeconds, AllowUnattendedTools, ToolsOffJson, SearchEngine, KnowledgeBaseId FROM ScheduledJobs ORDER BY CreatedAt ASC;";
         using var reader = command.ExecuteReader();
         while (reader.Read())
         {
@@ -162,6 +166,7 @@ public class SchedulerRepository(AppDatabase database)
                 AllowUnattendedTools = reader.GetInt32(11) != 0,
                 ToolsOff = JsonSerializer.Deserialize<HashSet<string>>(reader.GetString(12)) ?? [],
                 SearchEngine = reader.GetString(13),
+                KnowledgeBaseId = reader.GetString(14),
             });
         }
         return results;

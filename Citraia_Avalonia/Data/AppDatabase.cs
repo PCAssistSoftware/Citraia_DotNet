@@ -283,6 +283,8 @@ public class AppDatabase
         // What a job does without (a JSON list; empty = every tool that is switched on) and its own search service.
         AddColumnIfMissing(connection, "ScheduledJobs", "ToolsOffJson", "TEXT NOT NULL DEFAULT '[]'");
         AddColumnIfMissing(connection, "ScheduledJobs", "SearchEngine", "TEXT NOT NULL DEFAULT ''");
+        // The knowledge base a job draws on ("" = none).
+        AddColumnIfMissing(connection, "ScheduledJobs", "KnowledgeBaseId", "TEXT NOT NULL DEFAULT ''");
 
         // The embedding model that built a knowledge base's vectors, and how many numbers each vector has, so a later
         // change of embedding model is noticed instead of silently ruining its search. Null for knowledge bases built

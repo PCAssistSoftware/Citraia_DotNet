@@ -569,4 +569,27 @@ public class KnowledgeRepository(AppDatabase database)
 
         return results.OrderByDescending(r => r.Item2).ToList();
     }
+
+    /// <summary>Like SearchSimilar, but each passage also carries the name of the source it came from (for a job that quotes its reference documents).</summary>
+    public List<(string Content, string Source, double Similarity)> SearchSimilarWithSource(string knowledgeBaseId, float[] queryEmbedding)
+    {
+        var results = new List<(string, string, double)>();
+
+        using var connection = database.OpenConnection();
+        using var command = connection.CreateCommand();
+        command.CommandText =
+            "SELECT c.Content, c.Embedding, s.DisplayName FROM KnowledgeChunks c " +
+            "JOIN KnowledgeSources s ON s.Id = c.SourceId WHERE c.KnowledgeBaseId = @kbId;";
+        command.Parameters.AddWithValue("@kbId", knowledgeBaseId);
+        using var reader = command.ExecuteReader();
+        while (reader.Read())
+        {
+            var embeddingBytes = (byte[])reader[1];
+            if (embeddingBytes.Length != queryEmbedding.Length * sizeof(float)) continue; // another embedding model's vector
+            var similarity = VectorMath.CosineSimilarity(queryEmbedding, VectorMath.FromBytes(embeddingBytes));
+            results.Add((reader.GetString(0), reader.GetString(2), similarity));
+        }
+
+        return results.OrderByDescending(r => r.Item3).ToList();
+    }
 }

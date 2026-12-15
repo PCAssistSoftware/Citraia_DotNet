@@ -759,15 +759,28 @@ public partial class SettingsViewModel : ObservableObject
         row.HasSearch = row.ToolChoices.Any(c => c.Key is "WebSearch" or "WebReader");
         row.SelectedSearchEngine = job.SearchEngine.Length == 0 ? asInSettings : job.SearchEngine;
 
+        var knowledgeOn = _moduleRegistry.AllModules.Any(m => m.ConfigKey == "Knowledge" && m.IsEnabled);
+        var knowledge = new List<JobKnowledgeChoice> { new("", "None") };
+        if (knowledgeOn) knowledge.AddRange(_knowledgeRepository.ListKnowledgeBases().Select(kb => new JobKnowledgeChoice(kb.Id, kb.Name)));
+        if (job.KnowledgeBaseId.Length > 0 && knowledge.All(k => k.Id != job.KnowledgeBaseId))
+        {
+            knowledge.Add(new JobKnowledgeChoice(job.KnowledgeBaseId, "(deleted knowledge base)")); // a drop-down's value must be among its items
+        }
+
+        row.KnowledgeChoices = knowledge;
+        row.HasKnowledge = knowledge.Count > 1;
+        row.SelectedKnowledgeBase = knowledge.First(k => k.Id == job.KnowledgeBaseId);
+
         // A choice about something switched off just now has no tick box, so it is kept as it was.
         var notListed = job.ToolsOff.Where(key => row.ToolChoices.All(c => c.Key != key)).ToList();
         void Save()
         {
-            if (row.SelectedSearchEngine is null) return; // the drop-down reports nothing while the list is redrawn
+            if (row.SelectedSearchEngine is null || row.SelectedKnowledgeBase is null) return; // a drop-down reports nothing while its list is redrawn
             _schedulerRepository.SetToolChoices(
                 row.Id,
                 notListed.Concat(row.ToolChoices.Where(c => !c.IsOn).Select(c => c.Key)),
-                row.SelectedSearchEngine == asInSettings ? "" : row.SelectedSearchEngine);
+                row.SelectedSearchEngine == asInSettings ? "" : row.SelectedSearchEngine,
+                row.SelectedKnowledgeBase.Id);
         }
 
         foreach (var choice in row.ToolChoices) choice.Changed = Save;

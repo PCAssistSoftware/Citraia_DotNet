@@ -97,6 +97,31 @@ public class KnowledgeService
         return sections.Count == 0 ? "" : string.Join(Environment.NewLine + Environment.NewLine, sections);
     }
 
+    /// <summary>The passages of one knowledge base closest in meaning to a query, with their source names - what a scheduled job's search tool returns.</summary>
+    public async Task<string> SearchPassagesAsync(string knowledgeBaseId, string query, CancellationToken cancellationToken)
+    {
+        var queryEmbeddingResult = await _embeddingGenerator.GenerateAsync([query], cancellationToken: cancellationToken);
+        var found = _repository.SearchSimilarWithSource(knowledgeBaseId, queryEmbeddingResult[0].Vector.ToArray())
+            .Where(r => r.Similarity >= MinRelevantSimilarity)
+            .Take(MaxRelevantChunks)
+            .ToList();
+        if (found.Count == 0) return "Nothing in the knowledge base matched. Try other words.";
+        return string.Join(Environment.NewLine + "---" + Environment.NewLine,
+            found.Select(r => $"[Source: {r.Source}]{Environment.NewLine}{r.Content}"));
+    }
+
+    /// <summary>Why a scheduled job cannot use its knowledge base right now, or "" if it can. A run that carried on without its reference documents would write a report that looks fine and is not, so it stops with this instead.</summary>
+    public string JobProblem(string knowledgeBaseId)
+    {
+        var kb = _repository.GetKnowledgeBase(knowledgeBaseId);
+        if (kb is null) return "The knowledge base this job uses has been deleted. Edit the job to choose another.";
+        var problem = KnowledgeCompatibility.Check(kb, _embeddingModel);
+        if (problem.Length > 0) return $"The knowledge base '{kb.Name}' cannot be searched right now: {problem}";
+        if (!_repository.ListSources(knowledgeBaseId).Any(s => s.Status == "Ready"))
+            return $"The knowledge base '{kb.Name}' has no sources ready yet, so there is nothing to draw on.";
+        return "";
+    }
+
     /// <summary>A plain list of this knowledge base's ready source filenames - lets the model correctly answer "what files/sources are in here" without relying on content-similarity search.</summary>
     private string GetSourceManifestText(string knowledgeBaseId)
     {

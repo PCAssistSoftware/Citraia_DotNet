@@ -1,6 +1,7 @@
 @implements IDisposable
 @using Cronos
 @using CitraiaBlazor.Scheduler
+@using CitraiaBlazor.Knowledge
 @using CitraiaBlazor.Services
 @using CitraiaBlazor.Configuration
 @using CitraiaBlazor.Mcp
@@ -13,6 +14,7 @@
 @inject RunningJobTracker RunningJobs
 @inject ModuleRegistry Modules
 @inject McpServerRepository McpServers
+@inject KnowledgeRepository Knowledge
 
 <div class="scheduler-page">
     <p class="scheduler-intro">
@@ -163,6 +165,24 @@
                             </select>
                         </label>
                     }
+                    @if (_knowledgeBases.Count > 0 || job.KnowledgeBaseId.Length > 0)
+                    {
+                        <label class="job-engine">
+                            Knowledge base for this job
+                            <select value="@job.KnowledgeBaseId" @onchange="e => SetKnowledgeBase(job, e.Value?.ToString() ?? string.Empty)">
+                                <option value="">None</option>
+                                @foreach (var kb in _knowledgeBases)
+                                {
+                                    <option value="@kb.Id">@kb.Name</option>
+                                }
+                                @if (job.KnowledgeBaseId.Length > 0 && _knowledgeBases.All(kb => kb.Id != job.KnowledgeBaseId))
+                                {
+                                    <option value="@job.KnowledgeBaseId">(deleted knowledge base)</option>
+                                }
+                            </select>
+                        </label>
+                        <p class="limit-help">Reference documents for the job. The most relevant passages for its prompt are added to it, and it gets a search tool to look for more as it goes. Changes are saved at once.</p>
+                    }
                 </details>
                 @if (RunningJobs.Find(job.Id) is { } runningNow)
                 {
@@ -301,6 +321,7 @@
     {
         _jobs = Repository.ListJobs();
         _toolChoices = Modules.JobToolList(McpServers.ListServers().Where(s => s.IsEnabled).Select(s => (s.Id, s.Name)));
+        _knowledgeBases = Modules.AllModules.Any(m => m.ConfigKey == "Knowledge" && m.IsEnabled) ? Knowledge.ListKnowledgeBases() : [];
         _edits.Clear();
         foreach (var job in _jobs)
         {
@@ -364,24 +385,33 @@
     private static readonly string[] SearchEngines = ["SearXNG", "Exa", "Context.dev", "Tavily", "Firecrawl"];
 
     private List<(string Key, string Label)> _toolChoices = [];
+    private List<KnowledgeBaseSummary> _knowledgeBases = [];
 
     private static string ToolSummary(ScheduledJob job)
     {
         var text = job.ToolsOff.Count == 0 ? "Tools this job can use" : "Tools this job can use (some left out)";
-        return job.SearchEngine.Length == 0 ? text : $"{text}, searches with {job.SearchEngine}";
+        if (job.SearchEngine.Length > 0) text += $", searches with {job.SearchEngine}";
+        if (job.KnowledgeBaseId.Length > 0) text += ", draws on a knowledge base";
+        return text;
     }
 
     private void SetTool(ScheduledJob job, string key, bool on)
     {
         if (on) job.ToolsOff.Remove(key);
         else job.ToolsOff.Add(key);
-        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine);
+        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine, job.KnowledgeBaseId);
     }
 
     private void SetSearchEngine(ScheduledJob job, string engine)
     {
         job.SearchEngine = engine;
-        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine);
+        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine, job.KnowledgeBaseId);
+    }
+
+    private void SetKnowledgeBase(ScheduledJob job, string knowledgeBaseId)
+    {
+        job.KnowledgeBaseId = knowledgeBaseId;
+        Repository.SetToolChoices(job.Id, job.ToolsOff, job.SearchEngine, job.KnowledgeBaseId);
     }
 
     private void SetUnattended(ScheduledJob job, bool allow)

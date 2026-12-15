@@ -568,7 +568,7 @@
                                             <ComboBox ItemsSource="{Binding $parent[ItemsControl].((vm:SettingsViewModel)DataContext).SchedulerAvailableModels}" SelectedItem="{Binding ModelId}" HorizontalAlignment="Left" MinWidth="200" />
                                             <CheckBox IsChecked="{Binding AllowUnattendedTools}" Content="Allow tools that normally ask permission to run without asking" FontSize="12"
                                                       ToolTip.Tip="Nobody is there to answer a permission question in a scheduled run, so tools that normally ask (for example MCP servers that send email) are refused unless you switch this on. Do that only for a job you trust." />
-                                            <Expander Header="Tools this job can use" HorizontalAlignment="Stretch" FontSize="12">
+                                            <Expander Header="Tools and knowledge base for this job" HorizontalAlignment="Stretch" FontSize="12">
                                                 <StackPanel Spacing="6">
                                                     <ItemsControl ItemsSource="{Binding ToolChoices}">
                                                         <ItemsControl.ItemsPanel>
@@ -586,6 +586,11 @@
                                                     <StackPanel Spacing="3" IsVisible="{Binding HasSearch}">
                                                         <TextBlock Text="Search and page-reading service for this job" Foreground="{DynamicResource TextMuted}" />
                                                         <ComboBox ItemsSource="{Binding SearchEngineChoices}" SelectedItem="{Binding SelectedSearchEngine}" HorizontalAlignment="Left" MinWidth="200" />
+                                                    </StackPanel>
+                                                    <StackPanel Spacing="3" IsVisible="{Binding HasKnowledge}">
+                                                        <TextBlock Text="Knowledge base for this job" Foreground="{DynamicResource TextMuted}" />
+                                                        <ComboBox ItemsSource="{Binding KnowledgeChoices}" SelectedItem="{Binding SelectedKnowledgeBase}" HorizontalAlignment="Left" MinWidth="200" />
+                                                        <TextBlock Text="Reference documents for the job. The most relevant passages for its prompt are added to it, and it gets a search tool to look for more as it goes. Changes are saved at once." Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap" />
                                                     </StackPanel>
                                                 </StackPanel>
                                             </Expander>

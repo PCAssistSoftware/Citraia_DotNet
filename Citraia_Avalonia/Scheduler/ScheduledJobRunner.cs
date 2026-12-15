@@ -4,6 +4,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using CitraiaAvalonia.Configuration;
 using CitraiaAvalonia.Data;
+using CitraiaAvalonia.Knowledge;
 using CitraiaAvalonia.Memories;
 using CitraiaAvalonia.Modules;
 using CitraiaAvalonia.Modules.FileSystem;
@@ -32,6 +33,7 @@ public class ScheduledJobRunner(
     Func<ModuleRegistry> moduleRegistry,
     ChatSessionRepository sessionRepository,
     MemoryService memoryService,
+    KnowledgeService knowledgeService,
     SchedulerNotifier notifier,
     LemonadeManagementClient management,
     FileWriteApprovalStore approvalStore,
@@ -72,6 +74,15 @@ public class ScheduledJobRunner(
         }
     }
 
+    /// <summary>Why the job's knowledge base cannot be used right now, or "" (also when it has none).</summary>
+    private string KnowledgeProblem(ScheduledJob job)
+    {
+        if (job.KnowledgeBaseId.Length == 0) return "";
+        if (!moduleRegistry().AllModules.Any(m => m.ConfigKey == "Knowledge" && m.IsEnabled))
+            return "This job uses a knowledge base, but the Knowledge Bases module is switched off in Settings.";
+        return knowledgeService.JobProblem(job.KnowledgeBaseId);
+    }
+
     public async Task<JobRunResult> RunJobAsync(ScheduledJob job, CancellationToken cancellationToken)
     {
         // Read fresh on every run, so a change made in Settings applies from
@@ -87,8 +98,9 @@ public class ScheduledJobRunner(
         using var running = runningJobs.Start(job.Name, choice.Model ?? (string.IsNullOrWhiteSpace(job.ModelId) ? settings.Lemonade.ChatModel : job.ModelId), job.Id);
 
         // The job's own tool choices, for everything this run awaits.
-        using var toolChoices = JobToolChoices.Begin(job.ToolsOff, job.SearchEngine);
+        using var toolChoices = JobToolChoices.Begin(job.ToolsOff, job.SearchEngine, job.KnowledgeBaseId);
         var usesMemory = !JobToolChoices.IsOff("Memory"); // left out, the job neither reads nor learns memories
+        var knowledgeProblem = KnowledgeProblem(job);
 
         var limits = settings.Scheduler;
         var maxToolRounds = limits.MaxToolRounds;
@@ -133,6 +145,13 @@ public class ScheduledJobRunner(
         if (trimOverTokens > 0) systemSections.Add(TrimmingNote);
         if (!string.IsNullOrEmpty(pinnedFactsText)) systemSections.Add(pinnedFactsText);
         if (!string.IsNullOrEmpty(relevantMemoriesText)) systemSections.Add(relevantMemoriesText);
+        if (job.KnowledgeBaseId.Length > 0 && knowledgeProblem.Length == 0)
+        {
+            // The reference passages for the prompt, as a chat would get them, and a pointer to the search tool for more.
+            var knowledgeText = await knowledgeService.GetRelevantChunksTextAsync(job.KnowledgeBaseId, job.Prompt, cancellationToken);
+            if (!string.IsNullOrEmpty(knowledgeText))
+                systemSections.Add(knowledgeText + Environment.NewLine + "Search it for more with the search_knowledge_base tool.");
+        }
 
         var history = new List<ChatMessage>
         {
@@ -181,6 +200,7 @@ public class ScheduledJobRunner(
             try
             {
                 if (choice.Problem.Length > 0) throw new InvalidOperationException(choice.Problem);
+                if (knowledgeProblem.Length > 0) throw new InvalidOperationException(knowledgeProblem);
 
                 const int maxAttempts = 2;
                 var attempt = 1;
@@ -305,7 +325,9 @@ public class ScheduledJobRunner(
                         : "The request timed out and Lemonade never replied in time.";
                 }
 
-                var hint = rawMessage.Contains("exceeds the available context size", StringComparison.OrdinalIgnoreCase)
+                var hint = knowledgeProblem.Length > 0 && rawMessage == knowledgeProblem
+                    ? "Fix the job's knowledge base (Settings > Scheduler) and run it again."
+                    : rawMessage.Contains("exceeds the available context size", StringComparison.OrdinalIgnoreCase)
                     ? "Try loading this model with a larger context size, disabling modules/tools this job doesn't need, or shortening its prompt."
                     // "CURL error" is Lemonade's own report about the model it runs, so nothing in this app cut it off.
                     : rawMessage.Contains("CURL error", StringComparison.OrdinalIgnoreCase) && rawMessage.Contains("timeout", StringComparison.OrdinalIgnoreCase)
