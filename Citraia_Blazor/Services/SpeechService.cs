@@ -22,9 +22,54 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
     private static readonly string[] PreferredModels =
         ["Whisper-Base", "Whisper-Small", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Tiny", "Whisper-Large-v3"];
 
+    public const string NoLiveModel =
+        "Lemonade has no model downloaded that can transcribe live. Download one in Lemonade (for example Moonshine-Small-Streaming or Whisper-Base), then try again.";
+
+    // For live dictation: the Moonshine streaming models are built for it, Whisper works too.
+    private static readonly string[] PreferredLiveModels =
+    [
+        "Moonshine-Small-Streaming", "Moonshine-Medium-Streaming", "Whisper-Base", "Whisper-Small", "Moonshine-Tiny-Streaming",
+        "Whisper-Tiny", "Whisper-Large-v3-Turbo", "Whisper-Medium", "Whisper-Large-v3",
+    ];
+
     /// <summary>The best of these model names to use when none was chosen, or null if there are none.</summary>
-    public static string? Preferred(IEnumerable<string> names) =>
-        names.OrderBy(n => { var i = Array.IndexOf(PreferredModels, n); return i < 0 ? 99 : i; }).FirstOrDefault();
+    public static string? Preferred(IEnumerable<string> names) => Best(names, PreferredModels);
+
+    /// <summary>The best live-capable model name to use when none was chosen, or null if there are none.</summary>
+    public static string? PreferredLive(IEnumerable<string> names) => Best(names, PreferredLiveModels);
+
+    private static string? Best(IEnumerable<string> names, string[] order) =>
+        names.OrderBy(n => { var i = Array.IndexOf(order, n); return i < 0 ? 99 : i; }).FirstOrDefault();
+
+    /// <summary>The model live dictation uses: the chosen one, or the best live-capable model Lemonade has downloaded.</summary>
+    public async Task<string> LiveModelAsync(CancellationToken cancellationToken)
+    {
+        var chosen = settings.Speech.LiveModelId.Trim();
+        if (chosen.Length > 0) return chosen;
+        List<LemonadeModelInfo> models;
+        try { models = await client.ListDownloadedModelsAsync(cancellationToken); }
+        catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade: {ex.Message}"); }
+        return PreferredLive(models.Where(m => m.IsRealtime).Select(m => m.Id)) ?? throw new SpeechException(NoLiveModel);
+    }
+
+    /// <summary>
+    /// Makes sure Lemonade has the model in memory. Live transcription, unlike an upload, does not load a model by
+    /// itself, and the answer to a model that is not there is an error, so the app loads it first (this can take a
+    /// while, and goes into the speech slot, so the chat model stays where it is).
+    /// </summary>
+    public async Task EnsureLoadedAsync(string model, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var health = await client.GetHealthAsync(cancellationToken);
+            if (health?.AllModelsLoaded.Any(m => m.ModelName == model) == true) return;
+            await client.LoadModelAsync(model, cancellationToken);
+        }
+        catch (Exception ex) when (ex is HttpRequestException or InvalidOperationException)
+        {
+            throw new SpeechException(ex.Message);
+        }
+    }
 
     public async Task<string> TranscribeAsync(byte[] wav, CancellationToken cancellationToken)
     {

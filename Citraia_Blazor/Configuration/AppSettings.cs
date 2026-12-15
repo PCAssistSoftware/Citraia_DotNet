@@ -49,6 +49,12 @@ public class SpeechSettings
 
     /// <summary>Whisper's short language code ("en"); empty lets the model decide.</summary>
     public string Language { get; set; } = "";
+
+    /// <summary>Show the words while you speak (live dictation) instead of all at once after you stop.</summary>
+    public bool Live { get; set; }
+
+    /// <summary>The model for live dictation; empty = the best live-capable model Lemonade has downloaded.</summary>
+    public string LiveModelId { get; set; } = "";
 }
 
 public class AppDataSettings
@@ -271,6 +277,8 @@ public class AppSettings
         target.Speech.Enabled = Speech.Enabled;
         target.Speech.ModelId = Speech.ModelId;
         target.Speech.Language = Speech.Language;
+        target.Speech.Live = Speech.Live;
+        target.Speech.LiveModelId = Speech.LiveModelId;
 
         target.Assistant.SystemPrompt = Assistant.SystemPrompt;
         target.Assistant.MaxReplyTokens = Assistant.MaxReplyTokens;

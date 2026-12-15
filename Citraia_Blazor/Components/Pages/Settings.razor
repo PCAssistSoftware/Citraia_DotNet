@@ -215,6 +215,19 @@
                     </div>
                     <label>Speech-to-text model (blank = a Whisper model Lemonade has downloaded)<input id="speech-model" @bind="_edited.Speech.ModelId" placeholder="Whisper-Base" /></label>
                     <label>Language (optional, for example en)<input id="speech-language" @bind="_edited.Speech.Language" placeholder="en" /></label>
+                    <div class="toggle-row">
+                        <label class="switch">
+                            <input type="checkbox" id="speech-live" checked="@_edited.Speech.Live"
+                                   @onchange="e => _edited.Speech.Live = (bool)e.Value!" />
+                            <span class="slider"></span>
+                        </label>
+                        <label class="toggle-text" for="speech-live">
+                            <span class="module-name">Live dictation</span>
+                            <span class="module-description">Show the words while you speak, instead of all at once after you stop</span>
+                        </label>
+                    </div>
+                    <label>Live dictation model (blank = the best live-capable model Lemonade has downloaded)<input id="speech-live-model" @bind="_edited.Speech.LiveModelId" placeholder="Moonshine-Small-Streaming" /></label>
+                    <p class="settings-help">Live dictation streams your voice to the model as you speak and shows a draft of each sentence that settles at every pause. It needs a model Lemonade labels for live transcription (the Moonshine streaming models are built for it; Whisper works too). The first live dictation after Lemonade starts can be slow while the model loads.</p>
                     <p class="settings-help">The microphone button records in your browser and sends the recording to your own Lemonade Server, which turns it into text. Nothing goes to any other service. A short language code makes the model quicker and surer; leave it blank to let the model decide.</p>
                     <p class="settings-help">Your browser only allows the microphone on a secure address (https:// or localhost). From another computer over plain http, tunnel the port over SSH or allow the address in the browser's own settings: Chrome <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, Edge <code>edge://flags/#unsafely-treat-insecure-origin-as-secure</code>; add this page's address, for example http://server:5031, enable the flag and relaunch. Only do that on your own network.</p>
                 </section>
@@ -509,6 +522,7 @@
             e.ImageGen.ModelId = e.ImageGen.ModelId.Trim();
             e.Speech.ModelId = e.Speech.ModelId.Trim();
             e.Speech.Language = e.Speech.Language.Trim();
+            e.Speech.LiveModelId = e.Speech.LiveModelId.Trim();
             e.Backup.BackupFolder = e.Backup.BackupFolder.Trim();
             e.AppData.DataFolder = e.AppData.DataFolder.Trim();
 

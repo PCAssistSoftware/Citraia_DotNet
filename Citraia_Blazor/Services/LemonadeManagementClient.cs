@@ -31,6 +31,10 @@ public class LemonadeModelInfo
     [JsonIgnore]
     public bool IsTranscription => Labels.Any(l => string.Equals(l, "transcription", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A speech-to-text model that can work live, while the person is still speaking (Whisper, Moonshine streaming).</summary>
+    [JsonIgnore]
+    public bool IsRealtime => Labels.Any(l => string.Equals(l, "realtime-transcription", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Backend family, e.g. "llamacpp"/"sd-cpp"/"thenoise" - present for every downloaded model whether currently loaded or not.</summary>
     [JsonPropertyName("recipe")]
     public string? Recipe { get; set; }

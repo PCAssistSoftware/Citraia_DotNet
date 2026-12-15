@@ -1819,6 +1819,41 @@
     private bool _micWorking;
     private string? _micNote;
 
+    // Live dictation: what was in the message box when it began, the finished sentences, and the draft being spoken.
+    private bool _liveRunning;
+    private string _liveBase = "";
+    private string _liveCommitted = "";
+    private string _livePartial = "";
+
+    /// <summary>A message from the live recorder in the browser: a draft, a finished sentence, or an error that ends the stream.</summary>
+    [JSInvokable]
+    public Task OnLiveDictation(string type, string text) => InvokeAsync(async () =>
+    {
+        if (!_liveRunning) return;
+        switch (type)
+        {
+            case "partial":
+                _livePartial = text;
+                break;
+            case "final":
+                _liveCommitted = SpeechMessages.Join(_liveCommitted, text);
+                _livePartial = "";
+                break;
+            case "error":
+                _micRecording = false;
+                _micWorking = false;
+                _liveRunning = false;
+                _micNote = SpeechMessages.Describe("server", text);
+                StateHasChanged();
+                return;
+            default:
+                return;
+        }
+        _inputText = SpeechMessages.Join(_liveBase, SpeechMessages.Join(_liveCommitted, _livePartial));
+        StateHasChanged();
+        try { await JS.InvokeVoidAsync("lemon.autoGrow", _inputBox); } catch (Exception ex) when (ex is JSException or JSDisconnectedException) { }
+    });
+
     private sealed class MicResult
     {
         public bool Ok { get; set; }
@@ -1835,6 +1870,17 @@
         {
             if (!_micRecording)
             {
+                if (Settings.Speech.Live)
+                {
+                    _selfReference ??= DotNetObjectReference.Create(this);
+                    _liveBase = _inputText;
+                    _liveCommitted = _livePartial = "";
+                    // Opening can take a while the first time, when Lemonade has to load the speech model.
+                    var live = await JS.InvokeAsync<MicResult>("lemon.mic.startLive", TimeSpan.FromMinutes(3), _selfReference);
+                    if (live.Ok) { _micRecording = true; _liveRunning = true; }
+                    else _micNote = SpeechMessages.Describe(live.Error ?? "failed", live.Message);
+                    return;
+                }
                 var started = await JS.InvokeAsync<MicResult>("lemon.mic.start");
                 if (started.Ok) _micRecording = true;
                 else _micNote = SpeechMessages.Describe(started.Error ?? "failed");
@@ -1844,6 +1890,16 @@
             _micRecording = false;
             _micWorking = true;
             StateHasChanged();
+            if (_liveRunning)
+            {
+                // Lemonade finishes the last sentence, which arrives as one more message before this returns.
+                try { await JS.InvokeAsync<MicResult>("lemon.mic.stopLive", TimeSpan.FromMinutes(1)); }
+                catch (Exception ex) when (ex is JSException or TaskCanceledException) { } // the words that arrived are already in the box
+                finally { _liveRunning = false; }
+                if (_liveCommitted.Length == 0 && _livePartial.Length == 0) _micNote = "Nothing was heard.";
+                else { try { await _inputBox.FocusAsync(); } catch (Exception ex) when (ex is JSException or InvalidOperationException) { } }
+                return;
+            }
             // The first dictation may also have to load the speech model, so allow a long wait.
             using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var result = await JS.InvokeAsync<MicResult>("lemon.mic.stop", timeout.Token);

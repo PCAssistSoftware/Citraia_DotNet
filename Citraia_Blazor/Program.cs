@@ -249,6 +249,53 @@ app.MapPost("/api/dictate", async (HttpRequest request, SpeechService speech, Ap
     }
 });
 
+// Live dictation: the browser streams the microphone over a WebSocket and the words come back as they are recognised
+// (see Services/LiveDictation.cs).
+app.UseWebSockets();
+app.Map(LiveDictation.Route, async (HttpContext context, SpeechService speech, AppSettings appSettings) =>
+{
+    if (!context.WebSockets.IsWebSocketRequest) { context.Response.StatusCode = 400; return; }
+    using var browser = await context.WebSockets.AcceptWebSocketAsync();
+    async Task Refuse(string message)
+    {
+        try
+        {
+            await browser.SendAsync(System.Text.Encoding.UTF8.GetBytes(LiveDictation.Message("error", "message", message)),
+                System.Net.WebSockets.WebSocketMessageType.Text, true, CancellationToken.None);
+            await browser.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", CancellationToken.None);
+        }
+        catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or ObjectDisposedException) { }
+    }
+    if (!LiveDictation.OriginOk(context.Request.Headers.Origin.ToString(), context.Request.Host.ToString()))
+    { await Refuse("This page may not open the live connection."); return; }
+    if (!appSettings.Speech.Enabled) { await Refuse("Dictation is switched off (Settings > Speech)."); return; }
+    System.Net.WebSockets.ClientWebSocket lemonade;
+    string model;
+    try
+    {
+        model = await speech.LiveModelAsync(context.RequestAborted);
+        await speech.EnsureLoadedAsync(model, context.RequestAborted);
+        lemonade = await LiveDictation.OpenAsync(appSettings.Lemonade.BaseUrl, model, appSettings.Lemonade.ApiKey, context.RequestAborted);
+    }
+    catch (SpeechException ex) { await Refuse(ex.Message); return; }
+    catch (OperationCanceledException) { return; }
+    using (lemonade)
+    {
+        try
+        {
+            await browser.SendAsync(System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(new { type = "ready", model })),
+                System.Net.WebSockets.WebSocketMessageType.Text, true, context.RequestAborted);
+            await LiveDictation.RunAsync(browser, lemonade, context.RequestAborted);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            app.Logger.LogError(ex, "Live dictation failed"); // a failed dictation must never take the app down
+        }
+        try { await browser.CloseAsync(System.Net.WebSockets.WebSocketCloseStatus.NormalClosure, "", CancellationToken.None); }
+        catch (Exception ex) when (ex is System.Net.WebSockets.WebSocketException or ObjectDisposedException) { }
+    }
+});
+
 app.MapRazorComponents<App>()
     .AddInteractiveServerRenderMode();
 

@@ -50,7 +50,128 @@ window.lemon = {
             chunks.forEach(c => { all.set(c, at); at += c.length; });
             return all;
         }
+        // Live dictation: the same microphone, but streamed to /api/dictate/live as 16 kHz 16-bit audio while the person
+        // speaks. The words come back as small messages and go to the page (Home.razor, OnLiveDictation).
+        let socket = null, outgoing = [], carry = new Float32Array(0), phase = 0, ratio = 1, liveRef = null, finishLive = null, stoppingLive = false;
+
+        function emit(type, text) {
+            if (liveRef) liveRef.invokeMethodAsync('OnLiveDictation', type, text || '').catch(() => { });
+        }
+        // Averages the samples down to 16 kHz a block at a time; what does not fill a block yet waits in carry.
+        function livePush(input) {
+            const buf = new Float32Array(carry.length + input.length);
+            buf.set(carry); buf.set(input, carry.length);
+            const out = [];
+            while (phase + ratio <= buf.length) {
+                const a = Math.floor(phase), b = Math.max(a + 1, Math.floor(phase + ratio));
+                let sum = 0;
+                for (let j = a; j < b; j++) sum += buf[j];
+                out.push(sum / (b - a));
+                phase += ratio;
+            }
+            const drop = Math.min(buf.length, Math.floor(phase));
+            carry = buf.slice(drop); phase -= drop;
+            return out;
+        }
+        // Sends what has gathered as 16-bit audio, in pieces of about a fifth of a second.
+        function liveSend(force) {
+            if (!socket || socket.readyState !== 1 || !outgoing.length) return;
+            if (outgoing.length < 3200 && !force) return;
+            const pcm = new Int16Array(outgoing.length);
+            for (let i = 0; i < pcm.length; i++) {
+                const s = Math.max(-1, Math.min(1, outgoing[i]));
+                pcm[i] = s < 0 ? s * 0x8000 : s * 0x7fff;
+            }
+            outgoing = [];
+            socket.send(pcm.buffer);
+        }
+        function liveEnded(message) {
+            const wasLive = socket !== null;
+            socket = null; release(); outgoing = [];
+            if (finishLive) finishLive();
+            else if (wasLive && !stoppingLive) emit('error', message || 'The live connection ended.');
+        }
+        function openSocket() {
+            return new Promise(function (resolve) {
+                let settled = false, timer = null;
+                const settle = function (value) { if (!settled) { settled = true; clearTimeout(timer); resolve(value); } };
+                const ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/api/dictate/live');
+                timer = setTimeout(function () {
+                    try { ws.close(); } catch (e) { }
+                    settle({ error: 'server', message: 'The live connection took too long to open (a speech model may still be loading).' });
+                }, 120000);
+                ws.onmessage = function (ev) {
+                    let m = null;
+                    try { m = JSON.parse(ev.data); } catch (e) { return; }
+                    if (!settled) {
+                        if (m.type === 'ready') { socket = ws; settle({ ok: true }); }
+                        else if (m.type === 'error') settle({ error: 'server', message: m.message });
+                        return;
+                    }
+                    if (m.type === 'done') { if (finishLive) finishLive(); return; }
+                    if (m.type === 'error') { liveEnded(m.message); try { ws.close(); } catch (e) { } return; }
+                    emit(m.type, m.text);
+                };
+                ws.onerror = function () { settle({ error: 'server', message: 'Could not open the live connection to the app.' }); };
+                ws.onclose = function () {
+                    settle({ error: 'server', message: 'The live connection closed.' });
+                    if (socket === ws) liveEnded('The live connection to the app closed.');
+                };
+            });
+        }
+
         return {
+            async startLive(ref) {
+                if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { error: 'insecure' };
+                liveRef = ref; stoppingLive = false;
+                const opened = await openSocket(); // first, so a refusal shows before the microphone is switched on
+                if (!opened.ok) return opened;
+                try {
+                    stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 } });
+                } catch (e) {
+                    const name = e && e.name;
+                    try { socket.close(); } catch (x) { }
+                    socket = null;
+                    if (name === 'NotAllowedError' || name === 'SecurityError') return { error: 'denied' };
+                    if (name === 'NotFoundError' || name === 'OverconstrainedError') return { error: 'nomic' };
+                    return { error: 'failed' };
+                }
+                try {
+                    const Context = window.AudioContext || window.webkitAudioContext;
+                    context = new Context();
+                    rate = context.sampleRate;
+                    ratio = rate / TARGET_RATE; carry = new Float32Array(0); phase = 0; outgoing = [];
+                    source = context.createMediaStreamSource(stream);
+                    node = context.createScriptProcessor(4096, 1, 1);
+                    node.onaudioprocess = ev => {
+                        const out = livePush(new Float32Array(ev.inputBuffer.getChannelData(0)));
+                        for (let i = 0; i < out.length; i++) outgoing.push(out[i]);
+                        liveSend(false);
+                    };
+                    source.connect(node);
+                    node.connect(context.destination);
+                    if (context.state === 'suspended') await context.resume();
+                } catch (e) {
+                    release();
+                    try { socket.close(); } catch (x) { }
+                    socket = null;
+                    return { error: 'failed' };
+                }
+                return { ok: true };
+            },
+            async stopLive() {
+                const ws = socket;
+                if (!ws) { release(); liveRef = null; return { ok: true }; }
+                stoppingLive = true;
+                release(); // the microphone first, then whatever audio is still waiting, then ask for the last words
+                liveSend(true);
+                const done = new Promise(function (resolve) { finishLive = resolve; });
+                try { ws.send('stop'); } catch (e) { finishLive(); }
+                await Promise.race([done, new Promise(function (resolve) { setTimeout(resolve, 15000); })]);
+                finishLive = null; socket = null; stoppingLive = false; liveRef = null;
+                try { ws.close(); } catch (e) { }
+                return { ok: true };
+            },
             async start() {
                 if (!window.isSecureContext || !navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return { error: 'insecure' };
                 try {
@@ -97,7 +218,7 @@ window.lemon = {
                     return { error: 'server', message: 'The app could not be reached.' };
                 }
             },
-            cancel() { release(); chunks = []; kept = 0; },
+            cancel() { release(); chunks = []; kept = 0; if (socket) { try { socket.close(); } catch (e) { } socket = null; } liveRef = null; },
         };
     })(),
 
