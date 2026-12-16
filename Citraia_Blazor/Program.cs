@@ -258,7 +258,16 @@ app.MapPost("/api/speak", async (HttpRequest request, SpeechService speech, AppS
     catch (System.Text.Json.JsonException) { body = null; }
     if (body is null) return Results.Json(new { error = "That was not a request to speak." }, statusCode: 400);
     if ((body.Text ?? "").Length > SpeechService.MaxSpeakChars) return Results.Json(new { error = "That is too much to read in one piece." }, statusCode: 413);
-    try { return Results.File(await speech.SpeakAsync(body.Text ?? "", cancellationToken), "audio/mpeg"); }
+    // The recording is made slower by the pitch's playback rate; the browser plays it that much faster (the header says how much).
+    body = body with { Voice = Truncate(body.Voice), Model = Truncate(body.Model),
+        Speed = body.Speed is double sp ? Math.Clamp(sp, SpeechService.MinSpeed, SpeechService.MaxSpeed) : null,
+        Pitch = body.Pitch is double pi ? Math.Clamp(pi, SpeechService.MinPitch, SpeechService.MaxPitch) : null };
+    try
+    {
+        var audio = await speech.SpeakAsync(body.Text ?? "", body, cancellationToken);
+        request.HttpContext.Response.Headers["X-Voice-Rate"] = speech.RateFor(body.Pitch).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+        return Results.File(audio, "audio/mpeg");
+    }
     catch (SpeechException ex) { return Results.Json(new { error = ex.Message }, statusCode: 422); }
     catch (Exception ex) when (ex is not OperationCanceledException)
     {
@@ -266,6 +275,8 @@ app.MapPost("/api/speak", async (HttpRequest request, SpeechService speech, AppS
         return Results.Json(new { error = "Reading aloud failed (see the log)." }, statusCode: 500);
     }
 });
+
+static string? Truncate(string? value) => value is { Length: > 100 } ? value[..100] : value;
 
 // Live dictation: the browser streams the microphone over a WebSocket and the words come back as they are recognised
 // (see Services/LiveDictation.cs).

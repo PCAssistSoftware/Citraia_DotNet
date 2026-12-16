@@ -269,14 +269,15 @@ window.lemon = {
         function fetchPiece(r, text) {
             return fetch('/api/speak', {
                 method: 'POST', credentials: 'same-origin', signal: r.abort.signal,
-                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }),
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({}, r.opts, { text: text })),
             }).then(async function (response) {
                 if (response.redirected) throw new Error('Your sign-in has ended. Reload the page.');
                 if (!response.ok) {
                     const data = await response.json().catch(function () { return {}; });
                     throw new Error(data.error || ('HTTP ' + response.status));
                 }
-                return context().decodeAudioData(await response.arrayBuffer());
+                const rate = Math.max(0.25, Math.min(4, parseFloat(response.headers.get('X-Voice-Rate')) || 1));
+                return { buffer: await context().decodeAudioData(await response.arrayBuffer()), rate: rate };
             });
         }
         // Starts the requests for the pieces about to be played (not all of a long text at once).
@@ -290,11 +291,13 @@ window.lemon = {
             r.over = true;
             if (run === r) { run = null; stopMeter(); }
             emit('end', r.id);
+            if (r.done) r.done(r.message);
         }
         function maybeEnd(r) { if (r.pumped && r.playing === 0) finishRun(r); }
         function fail(r, message) {
             if (r.over) return;
             r.dead = true;
+            r.message = message;
             try { r.abort.abort(); } catch (e) { }
             r.sources.forEach(function (s) { try { s.stop(); } catch (e) { } });
             emit('error', r.id, message);
@@ -305,8 +308,8 @@ window.lemon = {
                 if (r.next < r.texts.length) {
                     prefetch(r);
                     const index = r.next++;
-                    let buffer;
-                    try { buffer = await r.fetches[index]; } catch (e) {
+                    let got;
+                    try { got = await r.fetches[index]; } catch (e) {
                         if (!r.dead) fail(r, (e && e.message) || 'The voice could not be reached.');
                         return;
                     }
@@ -314,12 +317,14 @@ window.lemon = {
                     const c = context();
                     if (c.state === 'suspended') { try { await c.resume(); } catch (e) { } }
                     if (c.state === 'suspended') { fail(r, 'The browser is not allowing sound yet. Click anywhere on the page and try again.'); return; }
+                    const buffer = got.buffer;
                     const source = c.createBufferSource();
                     source.buffer = buffer;
+                    source.playbackRate.value = got.rate;
                     source.connect(analyser);
                     const at = Math.max(c.currentTime + 0.03, r.playAt);
                     source.start(at);
-                    r.playAt = at + buffer.duration;
+                    r.playAt = at + buffer.duration / got.rate;
                     r.sources.push(source);
                     r.playing++;
                     source.onended = function () { r.playing--; maybeEnd(r); };
@@ -337,12 +342,14 @@ window.lemon = {
 
         const self = {
             // Begin a new reading (anything being read is stopped first); dotNetRef hears when it starts and ends.
-            start: function (id, dotNetRef) {
+            // opts (voice, speed, pitch, model) are sent with every piece in place of the saved settings.
+            start: function (id, dotNetRef, opts) {
                 self.stop();
                 host = dotNetRef;
                 unlock();
                 const r = { id: id, texts: [], fetches: [], next: 0, closed: false, dead: false, over: false, started: false,
-                            pumped: false, playing: 0, playAt: 0, sources: [], abort: new AbortController(), wake: null };
+                            pumped: false, playing: 0, playAt: 0, sources: [], abort: new AbortController(), wake: null,
+                            opts: opts || {}, message: '', done: null };
                 run = r;
                 pump(r);
             },
@@ -360,6 +367,17 @@ window.lemon = {
                 if (!r || r.id !== id) return;
                 r.closed = true;
                 wake(r);
+            },
+            // Says one short text with the given options (Try this voice); the promise gives '' when it was heard,
+            // else what went wrong.
+            sample: function (text, opts) {
+                return new Promise(function (resolve) {
+                    const id = 'sample-' + Date.now();
+                    self.start(id, null, opts);
+                    run.done = resolve;
+                    self.add(id, text);
+                    self.close(id);
+                });
             },
             stop: function () {
                 const r = run;

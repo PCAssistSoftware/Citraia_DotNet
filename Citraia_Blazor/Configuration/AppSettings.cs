@@ -67,6 +67,9 @@ public class SpeechSettings
 
     /// <summary>How fast it speaks, 0.5 to 2.</summary>
     public double Speed { get; set; } = 1.0;
+
+    /// <summary>Higher or lower than the voice as it is, in semitones (-6 to 12; 12 is an octave), at the same speed.</summary>
+    public double Pitch { get; set; }
 }
 
 public class AppDataSettings
@@ -291,6 +294,11 @@ public class AppSettings
         target.Speech.Language = Speech.Language;
         target.Speech.Live = Speech.Live;
         target.Speech.LiveModelId = Speech.LiveModelId;
+        target.Speech.ReadAloud = Speech.ReadAloud;
+        target.Speech.VoiceModelId = Speech.VoiceModelId;
+        target.Speech.Voice = Speech.Voice;
+        target.Speech.Speed = Speech.Speed;
+        target.Speech.Pitch = Speech.Pitch;
 
         target.Assistant.SystemPrompt = Assistant.SystemPrompt;
         target.Assistant.MaxReplyTokens = Assistant.MaxReplyTokens;

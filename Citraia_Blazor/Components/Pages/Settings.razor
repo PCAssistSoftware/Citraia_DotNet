@@ -251,6 +251,15 @@
                         </select>
                     </label>
                     <label>Speaking speed (0.5 to 2)<input id="speech-speed" type="number" min="0.5" max="2" step="0.1" @bind="_edited.Speech.Speed" /></label>
+                    <label>Pitch (semitones, 0 is normal)<input id="speech-pitch" type="number" min="-6" max="12" step="0.5" @bind="_edited.Speech.Pitch" /></label>
+                    <div class="settings-actions">
+                        <button type="button" id="speech-try-voice" class="secondary" disabled="@_tryingVoice" @onclick="TryVoiceAsync">@(_tryingVoice ? "Speaking..." : "Try this voice")</button>
+                    </div>
+                    @if (!string.IsNullOrEmpty(_voiceProblem))
+                    {
+                        <p class="settings-help" id="speech-try-problem">@_voiceProblem</p>
+                    }
+                    <p class="settings-help">Pitch raises or lowers the voice in semitones (12 is an octave) without changing how fast it speaks: a few semitones up gives a smaller, lighter voice. Try this voice says a short sentence with what is in the form, before you save.</p>
                     <p class="settings-help">With the switch on, each reply is read as it arrives: the first sentence is spoken while the model is still writing the rest, and the avatar's mouth follows the voice. Code, tables and web addresses are skipped. The voice is made by a text-to-speech model on your own Lemonade Server (kokoro-v1), and the sound goes to this browser. The browser only makes sound after you have used the page once.</p>
                     <p class="settings-help">Your browser only allows the microphone on a secure address (https:// or localhost). From another computer over plain http, tunnel the port over SSH or allow the address in the browser's own settings: Chrome <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, Edge <code>edge://flags/#unsafely-treat-insecure-origin-as-secure</code>; add this page's address, for example http://server:5031, enable the flag and relaunch. Only do that on your own network.</p>
                 </section>
@@ -417,6 +426,32 @@
 </div>
 
 @code {
+    private bool _tryingVoice;
+    private string? _voiceProblem;
+
+    /// <summary>Say the sample sentence with the voice, speed, pitch and model in the form (not yet saved).</summary>
+    private async Task TryVoiceAsync()
+    {
+        _tryingVoice = true;
+        _voiceProblem = null;
+        try
+        {
+            var speech = _edited.Speech;
+            var options = new
+            {
+                voice = speech.Voice,
+                model = speech.VoiceModelId,
+                speed = Math.Clamp(speech.Speed, SpeechService.MinSpeed, SpeechService.MaxSpeed),
+                pitch = Math.Clamp(speech.Pitch, SpeechService.MinPitch, SpeechService.MaxPitch),
+            };
+            var problem = await JS.InvokeAsync<string?>("lemon.voice.sample", SpeechService.SampleText, options);
+            _voiceProblem = string.IsNullOrEmpty(problem) ? null : problem;
+        }
+        catch (JSException ex) { _voiceProblem = ex.Message; }
+        catch (InvalidOperationException) { }  // the page went away while it spoke
+        finally { _tryingVoice = false; }
+    }
+
     // Settings live-reload. Works on its own AppSettings copy
     // (LoadFresh gives a fresh, independent object graph) rather than
     // editing LiveSettings directly - so a half-finished edit never leaks
@@ -548,6 +583,7 @@
             e.Speech.LiveModelId = e.Speech.LiveModelId.Trim();
             e.Speech.VoiceModelId = e.Speech.VoiceModelId.Trim();
             e.Speech.Speed = Math.Clamp(e.Speech.Speed, 0.5, 2.0);
+            e.Speech.Pitch = Math.Clamp(e.Speech.Pitch, SpeechService.MinPitch, SpeechService.MaxPitch);
             e.Backup.BackupFolder = e.Backup.BackupFolder.Trim();
             e.AppData.DataFolder = e.AppData.DataFolder.Trim();
 

@@ -6,7 +6,11 @@ namespace CitraiaBlazor.Services;
 public class SpeechException(string message) : Exception(message);
 
 /// <summary>The body of a request to /api/speak.</summary>
-public sealed record SpeakRequest(string? Text);
+/// <remarks>
+/// The voice, model, speed and pitch are only sent by Try this voice, with the values in the Settings form before they
+/// are saved; anything left out comes from the saved settings.
+/// </remarks>
+public sealed record SpeakRequest(string? Text, string? Voice = null, string? Model = null, double? Speed = null, double? Pitch = null);
 
 /// <summary>
 /// Dictation: the microphone button records in the browser and posts a small WAV file to /api/dictate, which
@@ -46,6 +50,19 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
 
     public const int MaxSpeakChars = 2000;
 
+    public const double MinSpeed = 0.5, MaxSpeed = 2.0, MinPitch = -6.0, MaxPitch = 12.0;
+
+    public const string SampleText = "Hello, I am Citraia. This is how I sound.";
+
+    /// <summary>
+    /// How much faster the browser plays a recording to raise its pitch by this many semitones. Playing faster raises the
+    /// pitch and shortens the recording, so the voice is asked to speak that much more slowly first and only the pitch changes.
+    /// </summary>
+    public static double PlaybackRate(double semitones) => Math.Pow(2.0, Math.Clamp(semitones, MinPitch, MaxPitch) / 12.0);
+
+    /// <summary>The playback rate for the pitch asked for, or the saved pitch when none is asked.</summary>
+    public double RateFor(double? pitch) => PlaybackRate(pitch ?? settings.Speech.Pitch);
+
     public const string NoVoiceModel = "Lemonade has no text-to-speech model downloaded. Download kokoro-v1 in Lemonade, then try again.";
 
     /// <summary>The voices offered in Settings (the ones tried on a real Lemonade Server), British first.</summary>
@@ -59,12 +76,15 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
     ];
 
     /// <summary>An MP3 recording of the text read aloud with the chosen voice.</summary>
-    public async Task<byte[]> SpeakAsync(string text, CancellationToken cancellationToken)
+    public async Task<byte[]> SpeakAsync(string text, CancellationToken cancellationToken) => await SpeakAsync(text, null, cancellationToken);
+
+    /// <summary>As above, with the voice, model, speed and pitch in <paramref name="ask"/> in place of the saved ones.</summary>
+    public async Task<byte[]> SpeakAsync(string text, SpeakRequest? ask, CancellationToken cancellationToken)
     {
         text = text.Trim();
         if (text.Length == 0) throw new SpeechException("There is nothing to read.");
         if (text.Length > MaxSpeakChars) throw new SpeechException("That is too much to read in one piece.");
-        var model = settings.Speech.VoiceModelId.Trim();
+        var model = (string.IsNullOrWhiteSpace(ask?.Model) ? settings.Speech.VoiceModelId : ask!.Model!).Trim();
         if (model.Length == 0)
         {
             List<LemonadeModelInfo> models;
@@ -72,7 +92,11 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
             catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade: {ex.Message}"); }
             model = Best(models.Where(m => m.IsTts).Select(m => m.Id), ["kokoro-v1"]) ?? throw new SpeechException(NoVoiceModel);
         }
-        return await client.SpeakAsync(text, model, settings.Speech.Voice.Trim(), Math.Clamp(settings.Speech.Speed, 0.5, 2.0), cancellationToken);
+        var voice = string.IsNullOrWhiteSpace(ask?.Voice) ? settings.Speech.Voice : ask!.Voice!;
+        var wanted = ask?.Speed ?? settings.Speech.Speed;
+        // Made slower by the playback rate, which the browser then plays faster (see PlaybackRate).
+        var asked = Math.Clamp(wanted / RateFor(ask?.Pitch), MinSpeed, MaxSpeed);
+        return await client.SpeakAsync(text, model, voice.Trim(), asked, cancellationToken);
     }
 
     /// <summary>The model live dictation uses: the chosen one, or the best live-capable model Lemonade has downloaded.</summary>
