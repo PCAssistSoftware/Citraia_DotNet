@@ -200,6 +200,7 @@
                     @_contextUsageCurrent.Value.ToString("N0") / @_contextUsageMax.ToString("N0") tokens (@((int)Math.Round(100.0 * _contextUsageCurrent.Value / _contextUsageMax))%)
                 </button>
             }
+            <button class="icon-btn" title="Find in this chat (Ctrl+F)" aria-label="Find in this chat" @onclick='() => JS.InvokeVoidAsync("lemon.find.toggle")'><Icon Name="search" Size="18" /></button>
             <button class="health-indicator" @onclick="RetryConnectionAsync"
                     title="@(_isHealthy ? "Lemonade healthy" : _lastHealthCheckError ?? "Lemonade unreachable - click to retry")">
                 <span class="health-dot @(_isHealthy ? "healthy" : "unhealthy")"></span>

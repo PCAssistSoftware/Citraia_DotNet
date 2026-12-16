@@ -395,3 +395,24 @@ h1:focus {
 ::highlight(lemon-search) { background-color: #FFD24D; color: inherit; }
 .message-row.search-found { animation: search-found 2.5s ease-out; }
 @keyframes search-found { 0% { background: var(--match-bg); } 100% { background: transparent; } }
+
+/* Find in this chat: every match, and the one being looked at */
+::highlight(lemon-find) { background-color: rgba(255, 193, 7, 0.7); color: #1B1F27; }
+::highlight(lemon-find-current) { background-color: rgba(255, 128, 0, 0.9); color: #1B1F27; }
+.chat-find {
+    position: fixed; z-index: 60; display: flex; align-items: center; gap: 2px;
+    padding: 4px 6px; border-radius: 8px;
+    background: var(--surface); color: var(--text);
+    border: 1px solid var(--border-strong); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25);
+}
+.chat-find[hidden] { display: none; }
+.chat-find input {
+    width: 13rem; max-width: 45vw; border: 0; outline: 0; background: transparent; color: inherit;
+    font: inherit; padding: 4px 6px;
+}
+.chat-find-count { font-size: 0.8rem; color: var(--text-muted); min-width: 4.5rem; text-align: right; padding-right: 4px; white-space: nowrap; }
+.chat-find button {
+    border: 0; background: transparent; color: inherit; cursor: pointer; border-radius: 50%;
+    width: 28px; height: 28px; display: inline-flex; align-items: center; justify-content: center; padding: 0;
+}
+.chat-find button:hover { background: var(--hover); }
