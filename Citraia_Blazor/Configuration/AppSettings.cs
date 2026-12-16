@@ -55,6 +55,18 @@ public class SpeechSettings
 
     /// <summary>The model for live dictation; empty = the best live-capable model Lemonade has downloaded.</summary>
     public string LiveModelId { get; set; } = "";
+
+    /// <summary>Read each reply aloud as it arrives. Off: every answer still has a speaker button.</summary>
+    public bool ReadAloud { get; set; }
+
+    /// <summary>The text-to-speech model; empty = kokoro-v1, or the first one Lemonade has downloaded.</summary>
+    public string VoiceModelId { get; set; } = "";
+
+    /// <summary>The voice (one of SpeechService.Voices).</summary>
+    public string Voice { get; set; } = "bf_emma";
+
+    /// <summary>How fast it speaks, 0.5 to 2.</summary>
+    public double Speed { get; set; } = 1.0;
 }
 
 public class AppDataSettings

@@ -31,6 +31,10 @@ public class LemonadeModelInfo
     [JsonIgnore]
     public bool IsTranscription => Labels.Any(l => string.Equals(l, "transcription", StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>A text-to-speech model (Kokoro).</summary>
+    [JsonIgnore]
+    public bool IsTts => Labels.Any(l => string.Equals(l, "tts", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>A speech-to-text model that can work live, while the person is still speaking (Whisper, Moonshine streaming).</summary>
     [JsonIgnore]
     public bool IsRealtime => Labels.Any(l => string.Equals(l, "realtime-transcription", StringComparison.OrdinalIgnoreCase));
@@ -232,6 +236,30 @@ public class LemonadeManagementClient
             {
                 throw new SpeechException("Lemonade's answer did not contain any text.");
             }
+        }
+    }
+
+    /// <summary>
+    /// Speaks <paramref name="text"/> with a text-to-speech model, through Lemonade's /audio/speech, and returns an MP3
+    /// file. The first call may also load the model, so it can be slow; after that a sentence takes a fraction of a second.
+    /// </summary>
+    public async Task<byte[]> SpeakAsync(string text, string model, string voice, double speed, CancellationToken cancellationToken)
+    {
+        var body = new Dictionary<string, object> { ["model"] = model, ["input"] = text, ["response_format"] = "mp3", ["speed"] = speed };
+        if (!string.IsNullOrWhiteSpace(voice)) body["voice"] = voice;
+        HttpResponseMessage response;
+        try { response = await _httpClient.PostAsJsonAsync("audio/speech", body, cancellationToken); }
+        catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade to speak: {ex.Message}"); }
+        using (response)
+        {
+            if (!response.IsSuccessStatusCode)
+            {
+                var error = await response.Content.ReadAsStringAsync(cancellationToken);
+                throw new SpeechException($"Lemonade could not speak with '{model}': {ServerMessage(error, (int)response.StatusCode)}");
+            }
+            var audio = await response.Content.ReadAsByteArrayAsync(cancellationToken);
+            if (audio.Length == 0) throw new SpeechException($"Lemonade sent no sound back from '{model}'.");
+            return audio;
         }
     }
 

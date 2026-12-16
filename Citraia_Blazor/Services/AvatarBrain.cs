@@ -17,6 +17,9 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     public const double ListenSeconds = 4;         // after the last key press, back to idle
     public const double MoodSeconds = 6;           // how long a happy or annoyed look lasts
     public const double TalkAfterSeconds = 2.5;    // the mouth keeps going this long after the reply arrived
+    // A reply that is read aloud ends when the voice does. If the page never says so (a browser that dropped the message),
+    // the avatar stops waiting after this long.
+    public const double VoiceWaitSeconds = 60;
     public const int TextSpeed = 45;               // characters per second the mouth follows
 
     // CITRAIA_AVATAR_SLEEP_SECONDS shortens the delay for one run (a test hook, like the app's other CITRAIA_ ones).
@@ -34,6 +37,12 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     private double _listeningUntil;
     private double _moodUntil;
     private double _stopTalkAt;
+    private double _voiceDeadline;
+
+    /// <summary>The reply is being read aloud: the voice, not the text, moves the mouth.</summary>
+    public bool Voiced { get; set; }
+    /// <summary>Sound is coming out (from the first sound to the last).</summary>
+    public bool AudioPlaying { get; private set; }
 
     public string State { get; private set; } = "idle";
     public string Mood { get; private set; } = "neutral";
@@ -101,6 +110,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     public void OnText(string piece)
     {
         if (string.IsNullOrEmpty(piece)) return;
+        if (Voiced) return;   // the voice moves the mouth; the avatar speaks when the first sound plays
         _text.Append(piece);   // passed on in batches by Tick
         State = "speaking";    // the page switches itself when the first text arrives
     }
@@ -108,6 +118,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     /// <summary>Reasoning arrived, or a tool is about to run.</summary>
     public void OnThinking()
     {
+        if (Voiced && AudioPlaying) return; // still speaking what came before: keep the mouth going
         Flush();
         if (State == "speaking") send(new { type = "textStop" });
         SetState("thinking");
@@ -118,7 +129,13 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
         Busy = false;
         Touch();
         Flush();
-        if (ok)
+        if (ok && Voiced)
+        {
+            // The words are still being spoken: the voice ending, not a timer, stops the mouth.
+            _voiceDeadline = _clock() + VoiceWaitSeconds;
+            SetMood("happy");
+        }
+        else if (ok)
         {
             send(new { type = "textEnd" });
             _stopTalkAt = _clock() + TalkAfterSeconds;
@@ -126,6 +143,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
         }
         else
         {
+            Voiced = false;
             send(new { type = "textStop" });
             SetState("idle");
             SetMood("annoyed");
@@ -136,10 +154,31 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     public void TurnStopped()
     {
         Busy = false;
+        Voiced = false;
         Touch();
         _text.Clear();
         send(new { type = "textStop" });
         SetState("idle");
+    }
+
+    /// <summary>Sound has begun to play: the avatar speaks (the page sends the loudness, which moves the mouth).</summary>
+    public void VoiceStarted()
+    {
+        AudioPlaying = true;
+        Touch();
+        SetState("speaking");
+    }
+
+    /// <summary>The reading is over (finished, stopped or failed).</summary>
+    public void VoiceEnded()
+    {
+        AudioPlaying = false;
+        Voiced = false;
+        _voiceDeadline = 0;
+        Touch();
+        if (Busy) { if (State == "speaking") SetState("thinking"); }
+        else if (JobActive) SetState("thinking");
+        else if (State is "speaking" or "thinking") SetState("idle");
     }
 
     /// <summary>
@@ -182,6 +221,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     {
         Flush();
         var now = _clock();
+        if (_voiceDeadline > 0 && now >= _voiceDeadline && !AudioPlaying) VoiceEnded(); // the page never said the reading ended
         if (_stopTalkAt > 0 && now >= _stopTalkAt)
         {
             _stopTalkAt = 0;

@@ -209,8 +209,8 @@
                             <span class="slider"></span>
                         </label>
                         <label class="toggle-text" for="speech-enabled">
-                            <span class="module-name">Microphone button</span>
-                            <span class="module-description">Show the dictation button beside the message box</span>
+                            <span class="module-name">Microphone and Read buttons</span>
+                            <span class="module-description">Show the dictation button beside the message box and a Read button on answers</span>
                         </label>
                     </div>
                     <label>Speech-to-text model (blank = a Moonshine or Whisper model Lemonade has downloaded)<input id="speech-model" @bind="_edited.Speech.ModelId" placeholder="Whisper-Base" /></label>
@@ -229,6 +229,29 @@
                     <label>Live dictation model (blank = the best live-capable model Lemonade has downloaded)<input id="speech-live-model" @bind="_edited.Speech.LiveModelId" placeholder="Moonshine-Small-Streaming" /></label>
                     <p class="settings-help">Live dictation streams your voice to the model as you speak and shows a draft of each sentence that settles at every pause. It needs a model Lemonade labels for live transcription (the Moonshine streaming models are built for it; Whisper works too). The first live dictation after Lemonade starts can be slow while the model loads.</p>
                     <p class="settings-help">The microphone button records in your browser and sends the recording to your own Lemonade Server, which turns it into text. Nothing goes to any other service. A short language code makes the model quicker and surer; leave it blank to let the model decide.</p>
+                    <div class="toggle-row">
+                        <label class="switch">
+                            <input type="checkbox" id="speech-read-aloud" checked="@_edited.Speech.ReadAloud"
+                                   @onchange="e => _edited.Speech.ReadAloud = (bool)e.Value!" />
+                            <span class="slider"></span>
+                        </label>
+                        <label class="toggle-text" for="speech-read-aloud">
+                            <span class="module-name">Read every reply aloud</span>
+                            <span class="module-description">Speak each reply as it arrives (every answer has a Read button either way)</span>
+                        </label>
+                    </div>
+                    <label>Text-to-speech model (blank = kokoro-v1, or the first text-to-speech model Lemonade has downloaded)<input id="speech-voice-model" @bind="_edited.Speech.VoiceModelId" placeholder="kokoro-v1" /></label>
+                    <label>
+                        Voice
+                        <select id="speech-voice" @bind="_edited.Speech.Voice">
+                            @foreach (var (id, label) in SpeechService.Voices)
+                            {
+                                <option value="@id">@label</option>
+                            }
+                        </select>
+                    </label>
+                    <label>Speaking speed (0.5 to 2)<input id="speech-speed" type="number" min="0.5" max="2" step="0.1" @bind="_edited.Speech.Speed" /></label>
+                    <p class="settings-help">With the switch on, each reply is read as it arrives: the first sentence is spoken while the model is still writing the rest, and the avatar's mouth follows the voice. Code, tables and web addresses are skipped. The voice is made by a text-to-speech model on your own Lemonade Server (kokoro-v1), and the sound goes to this browser. The browser only makes sound after you have used the page once.</p>
                     <p class="settings-help">Your browser only allows the microphone on a secure address (https:// or localhost). From another computer over plain http, tunnel the port over SSH or allow the address in the browser's own settings: Chrome <code>chrome://flags/#unsafely-treat-insecure-origin-as-secure</code>, Edge <code>edge://flags/#unsafely-treat-insecure-origin-as-secure</code>; add this page's address, for example http://server:5031, enable the flag and relaunch. Only do that on your own network.</p>
                 </section>
             }
@@ -523,6 +546,8 @@
             e.Speech.ModelId = e.Speech.ModelId.Trim();
             e.Speech.Language = e.Speech.Language.Trim();
             e.Speech.LiveModelId = e.Speech.LiveModelId.Trim();
+            e.Speech.VoiceModelId = e.Speech.VoiceModelId.Trim();
+            e.Speech.Speed = Math.Clamp(e.Speech.Speed, 0.5, 2.0);
             e.Backup.BackupFolder = e.Backup.BackupFolder.Trim();
             e.AppData.DataFolder = e.AppData.DataFolder.Trim();
 

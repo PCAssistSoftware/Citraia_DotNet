@@ -222,6 +222,158 @@ window.lemon = {
         };
     })(),
 
+    // Reading aloud: each piece of text is fetched from /api/speak (an MP3 from Lemonade's text-to-speech model), decoded
+    // and queued behind the one before, so the sentences run together. While it plays, the loudness of the sound is passed
+    // to the avatar page many times a second, so the mouth moves with the voice instead of with the text. The page is told
+    // when the sound starts and ends (OnVoiceEvent), and an end always comes, even after an error.
+    voice: (function () {
+        const LOOKAHEAD = 3;  // pieces fetched ahead of the one playing
+        let ctx = null, analyser = null, run = null, meter = null, level = 0, host = null;
+
+        function context() {
+            if (!ctx) {
+                const Context = window.AudioContext || window.webkitAudioContext;
+                ctx = new Context();
+                analyser = ctx.createAnalyser();
+                analyser.fftSize = 1024;
+                analyser.connect(ctx.destination);
+            }
+            return ctx;
+        }
+        // Browsers only let a page make sound after the person has used it, so the first click or key press readies the sound.
+        function unlock() { try { const c = context(); if (c.state === 'suspended') c.resume(); } catch (e) { } }
+        document.addEventListener('pointerdown', unlock, true);
+        document.addEventListener('keydown', unlock, true);
+
+        function emit(type, id, message) {
+            if (host) host.invokeMethodAsync('OnVoiceEvent', type, id, message || '').catch(() => { });
+        }
+        function avatarLevel(value) { window.lemon.avatarSend({ type: 'level', value: value }); }
+        function startMeter() {
+            if (meter) return;
+            const samples = new Float32Array(analyser.fftSize);
+            meter = setInterval(function () {
+                analyser.getFloatTimeDomainData(samples);
+                let sum = 0;
+                for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+                const loud = Math.min(1, Math.sqrt(sum / samples.length) * 5);
+                level = loud > level ? loud : level * 0.6 + loud * 0.4;  // open quickly, close a little slower
+                avatarLevel(level);
+            }, 33);
+        }
+        function stopMeter() {
+            if (meter) { clearInterval(meter); meter = null; }
+            level = 0;
+            avatarLevel(0);
+        }
+        function fetchPiece(r, text) {
+            return fetch('/api/speak', {
+                method: 'POST', credentials: 'same-origin', signal: r.abort.signal,
+                headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text: text }),
+            }).then(async function (response) {
+                if (response.redirected) throw new Error('Your sign-in has ended. Reload the page.');
+                if (!response.ok) {
+                    const data = await response.json().catch(function () { return {}; });
+                    throw new Error(data.error || ('HTTP ' + response.status));
+                }
+                return context().decodeAudioData(await response.arrayBuffer());
+            });
+        }
+        // Starts the requests for the pieces about to be played (not all of a long text at once).
+        function prefetch(r) {
+            for (let i = r.next; i < Math.min(r.texts.length, r.next + LOOKAHEAD); i++) {
+                if (!r.fetches[i]) { r.fetches[i] = fetchPiece(r, r.texts[i]); r.fetches[i].catch(function () { }); }
+            }
+        }
+        function finishRun(r) {
+            if (r.over) return;
+            r.over = true;
+            if (run === r) { run = null; stopMeter(); }
+            emit('end', r.id);
+        }
+        function maybeEnd(r) { if (r.pumped && r.playing === 0) finishRun(r); }
+        function fail(r, message) {
+            if (r.over) return;
+            r.dead = true;
+            try { r.abort.abort(); } catch (e) { }
+            r.sources.forEach(function (s) { try { s.stop(); } catch (e) { } });
+            emit('error', r.id, message);
+            finishRun(r);
+        }
+        async function pump(r) {
+            while (!r.dead) {
+                if (r.next < r.texts.length) {
+                    prefetch(r);
+                    const index = r.next++;
+                    let buffer;
+                    try { buffer = await r.fetches[index]; } catch (e) {
+                        if (!r.dead) fail(r, (e && e.message) || 'The voice could not be reached.');
+                        return;
+                    }
+                    if (r.dead) return;
+                    const c = context();
+                    if (c.state === 'suspended') { try { await c.resume(); } catch (e) { } }
+                    if (c.state === 'suspended') { fail(r, 'The browser is not allowing sound yet. Click anywhere on the page and try again.'); return; }
+                    const source = c.createBufferSource();
+                    source.buffer = buffer;
+                    source.connect(analyser);
+                    const at = Math.max(c.currentTime + 0.03, r.playAt);
+                    source.start(at);
+                    r.playAt = at + buffer.duration;
+                    r.sources.push(source);
+                    r.playing++;
+                    source.onended = function () { r.playing--; maybeEnd(r); };
+                    if (!r.started) { r.started = true; startMeter(); emit('start', r.id); }
+                } else if (r.closed) {
+                    break;
+                } else {
+                    await new Promise(function (resolve) { r.wake = resolve; });
+                }
+            }
+            r.pumped = true;
+            maybeEnd(r);
+        }
+        function wake(r) { if (r.wake) { const w = r.wake; r.wake = null; w(); } }
+
+        const self = {
+            // Begin a new reading (anything being read is stopped first); dotNetRef hears when it starts and ends.
+            start: function (id, dotNetRef) {
+                self.stop();
+                host = dotNetRef;
+                unlock();
+                const r = { id: id, texts: [], fetches: [], next: 0, closed: false, dead: false, over: false, started: false,
+                            pumped: false, playing: 0, playAt: 0, sources: [], abort: new AbortController(), wake: null };
+                run = r;
+                pump(r);
+            },
+            // Add a piece of text to the reading with this id.
+            add: function (id, text) {
+                const r = run;
+                if (!r || r.id !== id || r.closed) return;
+                r.texts.push(text);
+                prefetch(r);
+                wake(r);
+            },
+            // No more text is coming: the reading ends when what is queued has been said.
+            close: function (id) {
+                const r = run;
+                if (!r || r.id !== id) return;
+                r.closed = true;
+                wake(r);
+            },
+            stop: function () {
+                const r = run;
+                if (!r) return;
+                r.dead = true;
+                try { r.abort.abort(); } catch (e) { }
+                r.sources.forEach(function (s) { try { s.onended = null; s.stop(); } catch (e) { } });
+                wake(r);
+                finishRun(r);
+            },
+        };
+        return self;
+    })(),
+
     // Enter sends, Shift+Enter inserts a newline (matches the desktop apps).
     // Has to be a real DOM listener: a Blazor @onkeydown can't conditionally
     // preventDefault in time, since the round trip to the server is async.

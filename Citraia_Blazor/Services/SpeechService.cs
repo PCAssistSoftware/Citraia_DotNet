@@ -5,6 +5,9 @@ namespace CitraiaBlazor.Services;
 /// <summary>Dictation failed; the message says why and is fit to show as it is.</summary>
 public class SpeechException(string message) : Exception(message);
 
+/// <summary>The body of a request to /api/speak.</summary>
+public sealed record SpeakRequest(string? Text);
+
 /// <summary>
 /// Dictation: the microphone button records in the browser and posts a small WAV file to /api/dictate, which
 /// hands it to this service, which asks a speech-to-text model on Lemonade (usually Whisper) for the words. The
@@ -40,6 +43,37 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
 
     private static string? Best(IEnumerable<string> names, string[] order) =>
         names.OrderBy(n => { var i = Array.IndexOf(order, n); return i < 0 ? 99 : i; }).FirstOrDefault();
+
+    public const int MaxSpeakChars = 2000;
+
+    public const string NoVoiceModel = "Lemonade has no text-to-speech model downloaded. Download kokoro-v1 in Lemonade, then try again.";
+
+    /// <summary>The voices offered in Settings (the ones tried on a real Lemonade Server), British first.</summary>
+    public static readonly (string Id, string Label)[] Voices =
+    [
+        ("bf_emma", "Emma (British, woman)"), ("bf_isabella", "Isabella (British, woman)"), ("bf_alice", "Alice (British, woman)"),
+        ("bm_george", "George (British, man)"), ("bm_lewis", "Lewis (British, man)"), ("bm_daniel", "Daniel (British, man)"),
+        ("af_heart", "Heart (American, woman)"), ("af_bella", "Bella (American, woman)"), ("af_nicole", "Nicole (American, woman)"),
+        ("af_sarah", "Sarah (American, woman)"), ("af_sky", "Sky (American, woman)"),
+        ("am_adam", "Adam (American, man)"), ("am_michael", "Michael (American, man)"),
+    ];
+
+    /// <summary>An MP3 recording of the text read aloud with the chosen voice.</summary>
+    public async Task<byte[]> SpeakAsync(string text, CancellationToken cancellationToken)
+    {
+        text = text.Trim();
+        if (text.Length == 0) throw new SpeechException("There is nothing to read.");
+        if (text.Length > MaxSpeakChars) throw new SpeechException("That is too much to read in one piece.");
+        var model = settings.Speech.VoiceModelId.Trim();
+        if (model.Length == 0)
+        {
+            List<LemonadeModelInfo> models;
+            try { models = await client.ListDownloadedModelsAsync(cancellationToken); }
+            catch (HttpRequestException ex) { throw new SpeechException($"Could not reach Lemonade: {ex.Message}"); }
+            model = Best(models.Where(m => m.IsTts).Select(m => m.Id), ["kokoro-v1"]) ?? throw new SpeechException(NoVoiceModel);
+        }
+        return await client.SpeakAsync(text, model, settings.Speech.Voice.Trim(), Math.Clamp(settings.Speech.Speed, 0.5, 2.0), cancellationToken);
+    }
 
     /// <summary>The model live dictation uses: the chosen one, or the best live-capable model Lemonade has downloaded.</summary>
     public async Task<string> LiveModelAsync(CancellationToken cancellationToken)

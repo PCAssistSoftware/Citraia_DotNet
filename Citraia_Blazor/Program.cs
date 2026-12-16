@@ -249,6 +249,24 @@ app.MapPost("/api/dictate", async (HttpRequest request, SpeechService speech, Ap
     }
 });
 
+// Reading aloud: the browser posts {"text": ...} (a sentence or two) and gets an MP3 recording back (see Services/SpeechService.cs).
+app.MapPost("/api/speak", async (HttpRequest request, SpeechService speech, AppSettings appSettings, CancellationToken cancellationToken) =>
+{
+    if (!appSettings.Speech.Enabled) return Results.Json(new { error = "Speech is switched off (Settings > Speech)." }, statusCode: 409);
+    SpeakRequest? body;
+    try { body = await request.ReadFromJsonAsync<SpeakRequest>(cancellationToken); }
+    catch (System.Text.Json.JsonException) { body = null; }
+    if (body is null) return Results.Json(new { error = "That was not a request to speak." }, statusCode: 400);
+    if ((body.Text ?? "").Length > SpeechService.MaxSpeakChars) return Results.Json(new { error = "That is too much to read in one piece." }, statusCode: 413);
+    try { return Results.File(await speech.SpeakAsync(body.Text ?? "", cancellationToken), "audio/mpeg"); }
+    catch (SpeechException ex) { return Results.Json(new { error = ex.Message }, statusCode: 422); }
+    catch (Exception ex) when (ex is not OperationCanceledException)
+    {
+        app.Logger.LogError(ex, "Reading aloud failed");
+        return Results.Json(new { error = "Reading aloud failed (see the log)." }, statusCode: 500);
+    }
+});
+
 // Live dictation: the browser streams the microphone over a WebSocket and the words come back as they are recognised
 // (see Services/LiveDictation.cs).
 app.UseWebSockets();

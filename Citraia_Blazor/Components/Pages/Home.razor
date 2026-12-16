@@ -302,6 +302,11 @@
                     {
                         <div class="bubble-actions copy-actions">
                             <button class="bubble-action-btn" title="Copy message" @onclick="() => CopyTextAsync(message.Text)"><Icon Name="copy" Size="12" /> Copy</button>
+                            @if (Settings.Speech.Enabled && !message.IsUser)
+                            {
+                                var reading = _voiceId == message.VoiceId;
+                                <button class="bubble-action-btn @(reading ? "always-visible" : "")" title="@(reading ? "Stop reading" : "Read the answer aloud")" @onclick="() => ReadMessageAsync(message)"><Icon Name="@(reading ? "stop" : "volume")" Size="12" /> @(reading ? "Stop" : "Read")</button>
+                            }
                         </div>
                     }
                 </div>
@@ -1151,6 +1156,9 @@
         public string Text { get; set; } = "";
         public string ReasoningText { get; set; } = "";
 
+        /// <summary>Names this answer to the voice player (reading aloud).</summary>
+        public string VoiceId { get; } = Guid.NewGuid().ToString("N")[..10];
+
         // A call is added once (on its FunctionCallContent), then the
         // matching FunctionResultContent (correlated by CallId) resolves
         // its own Succeeded/ErrorMessage in place - no separate dedup set
@@ -1813,6 +1821,62 @@
 
     private void OnInputTyped() => _avatar?.Typing();
 
+    // --- Reading aloud (see Services/SpeechText.cs and lemon.voice in lemon.js) ----------------------------------------
+
+    private string? _voiceId;   // the reading that is on now, from its start until its end
+
+    /// <summary>The player started, ended or failed a reading.</summary>
+    [JSInvokable]
+    public Task OnVoiceEvent(string type, string id, string message) => InvokeAsync(() =>
+    {
+        if (id != _voiceId) return;   // a straggler from a reading that has already been replaced
+        switch (type)
+        {
+            case "start":
+                _avatar?.VoiceStarted();
+                break;
+            case "error":
+                _micNote = string.IsNullOrWhiteSpace(message) ? "The voice failed." : message;
+                StateHasChanged();
+                return;   // the player sends "end" right after
+            case "end":
+                _voiceId = null;
+                _avatar?.VoiceEnded();
+                break;
+        }
+        StateHasChanged();
+    });
+
+    private async Task VoiceCallAsync(string method, params object?[] args)
+    {
+        try { await JS.InvokeVoidAsync(method, args); }
+        catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* page closing or not ready */ }
+    }
+
+    private async Task BeginVoiceAsync(string id)
+    {
+        _voiceId = id;
+        _micNote = null;
+        _selfReference ??= DotNetObjectReference.Create(this);
+        await VoiceCallAsync("lemon.voice.start", id, _selfReference);
+    }
+
+    private async Task StopVoiceAsync()
+    {
+        if (_voiceId is not null) await VoiceCallAsync("lemon.voice.stop");
+    }
+
+    /// <summary>The Read button on an answer: read it aloud, or stop if it is being read now.</summary>
+    private async Task ReadMessageAsync(DisplayMessage message)
+    {
+        if (_voiceId == message.VoiceId) { await StopVoiceAsync(); return; }
+        var pieces = SpeechText.Pieces(message.Text);
+        if (pieces.Count == 0) { _micNote = "There is nothing in this answer to read aloud."; return; }
+        await BeginVoiceAsync(message.VoiceId);
+        foreach (var piece in pieces) await VoiceCallAsync("lemon.voice.add", message.VoiceId, piece);
+        await VoiceCallAsync("lemon.voice.close", message.VoiceId);
+    }
+
     // --- Dictation (see Services/SpeechService.cs and lemon.mic in lemon.js) ---------------------------------------
 
     private bool _micRecording;
@@ -2063,6 +2127,7 @@
     private void NewChat()
     {
         _sidebarOpen = false;
+        _ = StopVoiceAsync();
         _currentSessionId = SessionRepository.CreateSession("New chat");
         _history.Clear();
         _messages.Clear();
@@ -2091,6 +2156,7 @@
     {
         _sidebarOpen = false;
         if (sessionId == _currentSessionId && !forceReload) return;
+        _ = StopVoiceAsync();
 
         _currentSessionId = sessionId;
         _history.Clear();
@@ -2914,6 +2980,11 @@
         // context (see above) onto that same outgoing copy, never onto
         // _history itself.
         var overflowRetried = false;
+        // Read every reply aloud: the first sentence is spoken while the model is still writing the rest.
+        var reading = Settings.Speech.Enabled && Settings.Speech.ReadAloud;
+        var voiceStream = reading ? new SpeechStream() : null;
+        if (_avatar is not null) _avatar.Voiced = reading;
+        if (reading) await BeginVoiceAsync(assistantMessage.VoiceId);
     streamAgain:
         _sendCts = cts; // the finally below clears it, so a retry puts the Stop button's target back
         var outgoingMessages = AppendVolatileContext(StripOldImageContent(_history), volatileContextText);
@@ -2924,6 +2995,8 @@
                 if (update.FinishReason is { } reason) finishReason = reason;
                 fullReply.Append(update.Text);
                 _avatar?.OnText(update.Text);
+                if (voiceStream is not null && !string.IsNullOrEmpty(update.Text))
+                    foreach (var piece in voiceStream.Feed(update.Text)) await VoiceCallAsync("lemon.voice.add", assistantMessage.VoiceId, piece);
                 assistantMessage.Text = fullReply.ToString();
 
                 foreach (var content in update.Contents)
@@ -3031,6 +3104,15 @@
         assistantMessage.IsCutOff = !wasCancelled && !hadError && finishReason == ChatFinishReason.Length && fullReply.Length > 0;
         if (wasCancelled) _avatar?.TurnStopped();
         else _avatar?.TurnFinished(ok: !hadError);
+        if (voiceStream is not null)
+        {
+            if (wasCancelled || hadError) await StopVoiceAsync();   // nothing more will be said
+            else
+            {
+                foreach (var piece in voiceStream.Finish()) await VoiceCallAsync("lemon.voice.add", assistantMessage.VoiceId, piece);
+                await VoiceCallAsync("lemon.voice.close", assistantMessage.VoiceId);
+            }
+        }
 
         var replyText = fullReply.ToString();
         assistantMessage.GeneratedImageUrl = TryExtractGeneratedImageUrl(replyText);
