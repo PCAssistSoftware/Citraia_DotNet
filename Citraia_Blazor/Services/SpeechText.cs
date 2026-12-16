@@ -18,6 +18,10 @@ public static class SpeechText
     // A longer sentence is cut at a comma or a space so no single request is long.
     public const int MaxChars = 320;
 
+    // A piece that ends a paragraph, list item or heading carries this mark at its end (the speaker ignores it; the
+    // route turns it into a longer pause).
+    public const string ParagraphEnd = "\n";
+
     private static readonly Regex Abbreviations = new(@"\b(?:e\.g|i\.e|dr|mr|mrs|ms|vs|st|prof)\.$", RegexOptions.IgnoreCase);
     private static readonly Regex SentenceEnd = new(@"(?<=[.!?…])\s+");
     private static readonly Regex Emoji = new(@"(?:[\uD83C-\uD83E][\uDC00-\uDFFF]|[☀-➿⌀-⏿⬀-⯿️‍])");
@@ -47,7 +51,7 @@ public static class SpeechText
             line = Regex.Replace(line, @"~~(.+?)~~", "$1");                                  // strike-through
             line = line.Replace("`", "");                                                    // inline code: say the words
             line = Emoji.Replace(line, "");
-            line = Regex.Replace(line, @"\s+", " ").Trim(' ', '*', '_', '#', '>');
+            line = Speakable.Line(Regex.Replace(line, @"\s+", " ").Trim(' ', '*', '_', '#', '>'));
             if (!Regex.IsMatch(line, @"\w")) continue;
             if (".!?…:;,".IndexOf(line[^1]) < 0) line += ".";                           // a pause after a heading or list item
             lines.Add(line);
@@ -55,10 +59,10 @@ public static class SpeechText
         return string.Join("\n", lines);
     }
 
-    /// <summary>The sentences of already-clean text, keeping "e.g." and "Dr." with what follows.</summary>
-    private static List<string> Sentences(string clean)
+    /// <summary>The sentences of already-clean text, each with whether it ends its line (a paragraph, item or heading); "Dr." and the like stay with what follows.</summary>
+    private static List<(string Text, bool EndsLine)> Sentences(string clean)
     {
-        var found = new List<string>();
+        var found = new List<(string, bool)>();
         foreach (var line in clean.Split('\n'))
         {
             var inLine = new List<string>();
@@ -69,7 +73,7 @@ public static class SpeechText
                 if (inLine.Count > 0 && Abbreviations.IsMatch(inLine[^1])) inLine[^1] += " " + piece; // "e.g." or "Dr." does not end a sentence
                 else inLine.Add(piece);
             }
-            found.AddRange(inLine);
+            for (var i = 0; i < inLine.Count; i++) found.Add((inLine[i], i == inLine.Count - 1));
         }
         return found;
     }
@@ -103,7 +107,7 @@ public static class SpeechText
         return pieces;
     }
 
-    internal static List<string> SentencesOf(string raw) => Sentences(Clean(raw));
+    internal static List<(string Text, bool EndsLine)> SentencesOf(string raw) => Sentences(Clean(raw));
 
     internal static List<string> Cut(string sentences) => CutLong(sentences);
 
@@ -120,7 +124,7 @@ public sealed class SpeechStream
     private static readonly Regex Boundary = new(@"[.!?…]\s|\n");
 
     private string _buffer = "";                  // raw Markdown not yet released
-    private readonly List<string> _waiting = [];  // clean sentences waiting to make a piece long enough
+    private readonly List<(string Text, bool EndsLine)> _waiting = [];  // clean sentences (and whether each ends a line) waiting for a piece
     private bool _first = true;
 
     public List<string> Feed(string text)
@@ -131,7 +135,10 @@ public sealed class SpeechStream
         {
             var head = _buffer[..cut];
             _buffer = _buffer[cut..];
-            _waiting.AddRange(SpeechText.SentencesOf(head));
+            var sentences = SpeechText.SentencesOf(head);
+            // The cut came after a sentence with more of the same line still to arrive.
+            if (sentences.Count > 0 && !head.EndsWith('\n')) sentences[^1] = (sentences[^1].Text, false);
+            _waiting.AddRange(sentences);
         }
         return Release(final: false);
     }
@@ -151,18 +158,26 @@ public sealed class SpeechStream
             var wanted = _first ? SpeechText.FirstMinChars : SpeechText.MinChars;
             var taken = 0;
             var size = 0;
-            foreach (var sentence in _waiting)
+            var lineEnd = false;
+            foreach (var (text, endsLine) in _waiting)
             {
                 taken++;
-                size += sentence.Length + 1;
-                if (size >= wanted) break;
+                size += text.Length + 1;
+                lineEnd = endsLine;
+                // A short paragraph or list item is a piece of its own: the pause after it is heard.
+                if (size >= wanted || (lineEnd && size >= wanted / 2)) break;
             }
-            if (size < wanted && !final) break;
-            var joined = string.Join(" ", _waiting.Take(taken));
+            if (size < wanted && !(lineEnd && size >= wanted / 2) && !final) break;
+            var joined = string.Join(" ", _waiting.Take(taken).Select(s => s.Text));
             _waiting.RemoveRange(0, taken);
-            pieces.AddRange(SpeechText.Cut(joined));
+            var cut = SpeechText.Cut(joined);
+            if (lineEnd) cut[^1] += SpeechText.ParagraphEnd;
+            pieces.AddRange(cut);
             _first = false;
         }
+        // Nothing follows the last one.
+        if (final && pieces.Count > 0 && pieces[^1].EndsWith(SpeechText.ParagraphEnd, StringComparison.Ordinal))
+            pieces[^1] = pieces[^1][..^SpeechText.ParagraphEnd.Length];
         return pieces;
     }
 

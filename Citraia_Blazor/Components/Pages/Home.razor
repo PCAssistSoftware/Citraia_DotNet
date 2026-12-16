@@ -306,6 +306,10 @@
                             {
                                 var reading = _voiceId == message.VoiceId;
                                 <button class="bubble-action-btn @(reading ? "always-visible" : "")" title="@(reading ? "Stop reading" : "Read the answer aloud")" @onclick="() => ReadMessageAsync(message)"><Icon Name="@(reading ? "stop" : "volume")" Size="12" /> @(reading ? "Stop" : "Read")</button>
+                                @if (reading)
+                                {
+                                    <button class="bubble-action-btn always-visible pause-aloud" title="@(_voicePaused ? "Carry on reading" : "Pause reading")" @onclick="PauseVoiceAsync"><Icon Name="@(_voicePaused ? "play" : "pause")" Size="12" /> @(_voicePaused ? "Resume" : "Pause")</button>
+                                }
                             }
                         </div>
                     }
@@ -1824,6 +1828,7 @@
     // --- Reading aloud (see Services/SpeechText.cs and lemon.voice in lemon.js) ----------------------------------------
 
     private string? _voiceId;   // the reading that is on now, from its start until its end
+    private bool _voicePaused;  // the reading is held (the sound waits where it is)
 
     /// <summary>The player started, ended or failed a reading.</summary>
     [JSInvokable]
@@ -1835,12 +1840,19 @@
             case "start":
                 _avatar?.VoiceStarted();
                 break;
+            case "pause":
+                _voicePaused = true;
+                break;
+            case "resume":
+                _voicePaused = false;
+                break;
             case "error":
                 _micNote = string.IsNullOrWhiteSpace(message) ? "The voice failed." : message;
                 StateHasChanged();
                 return;   // the player sends "end" right after
             case "end":
                 _voiceId = null;
+                _voicePaused = false;
                 _avatar?.VoiceEnded();
                 break;
         }
@@ -1856,9 +1868,16 @@
     private async Task BeginVoiceAsync(string id)
     {
         _voiceId = id;
+        _voicePaused = false;
         _micNote = null;
         _selfReference ??= DotNetObjectReference.Create(this);
         await VoiceCallAsync("lemon.voice.start", id, _selfReference);
+    }
+
+    /// <summary>The pause button on an answer being read: hold the voice where it is, or carry on.</summary>
+    private async Task PauseVoiceAsync()
+    {
+        if (_voiceId is not null) await VoiceCallAsync(_voicePaused ? "lemon.voice.resume" : "lemon.voice.pause");
     }
 
     private async Task StopVoiceAsync()
@@ -1879,7 +1898,18 @@
 
     // --- Dictation (see Services/SpeechService.cs and lemon.mic in lemon.js) ---------------------------------------
 
-    private bool _micRecording;
+    private bool _micOn;
+    // The avatar listens while the microphone is on.
+    private bool _micRecording
+    {
+        get => _micOn;
+        set
+        {
+            if (value == _micOn) return;
+            _micOn = value;
+            if (value) _avatar?.DictationStarted(); else _avatar?.DictationEnded();
+        }
+    }
     private bool _micWorking;
     private string? _micNote;
 
@@ -2001,6 +2031,8 @@
         catch (Exception ex) when (ex is JSException or JSDisconnectedException or InvalidOperationException or TaskCanceledException) { /* page closing or not ready */ }
     }
 
+    private bool _micLevelsOn;  // whether the page has been told to send the microphone's loudness
+
     private void OnAvatarTick(object? state)
     {
         _ = InvokeAsync(async () =>
@@ -2009,6 +2041,12 @@
             _avatarTicks++;
             _avatar.JobRunning(RunningJobs.Current.Count > 0); // a scheduled job is work too: wake the avatar for it
             _avatar.Tick();
+            var levels = Settings.Ui.AvatarEnabled && _avatar.LevelsWanted;
+            if (levels != _micLevelsOn)
+            {
+                _micLevelsOn = levels;
+                await VoiceCallAsync("lemon.mic.avatarLevels", levels);
+            }
             // The page needs a moment to load before it takes messages: then tell it where things stand.
             if (_avatarTicks == 10) _avatar.Resend();
             // Every 30 seconds, while no reply is running: is a chat model loaded?

@@ -252,6 +252,8 @@
                     </label>
                     <label>Speaking speed (0.5 to 2)<input id="speech-speed" type="number" min="0.5" max="2" step="0.1" @bind="_edited.Speech.Speed" /></label>
                     <label>Pitch (semitones, 0 is normal)<input id="speech-pitch" type="number" min="-6" max="12" step="0.5" @bind="_edited.Speech.Pitch" /></label>
+                    <label>Pause between sentences (seconds)<input id="speech-pause" type="number" min="0" max="3" step="0.1" @bind="_edited.Speech.Pause" /></label>
+                    <label>Pause after a paragraph, list item or heading (seconds)<input id="speech-paragraph-pause" type="number" min="0" max="3" step="0.1" @bind="_edited.Speech.ParagraphPause" /></label>
                     <div class="settings-actions">
                         <button type="button" id="speech-try-voice" class="secondary" disabled="@_tryingVoice" @onclick="TryVoiceAsync">@(_tryingVoice ? "Speaking..." : "Try this voice")</button>
                     </div>
@@ -443,6 +445,8 @@
                 model = speech.VoiceModelId,
                 speed = Math.Clamp(speech.Speed, SpeechService.MinSpeed, SpeechService.MaxSpeed),
                 pitch = Math.Clamp(speech.Pitch, SpeechService.MinPitch, SpeechService.MaxPitch),
+                pause = Math.Clamp(speech.Pause, 0.0, SpeechService.MaxPause),
+                paragraphPause = Math.Clamp(speech.ParagraphPause, 0.0, SpeechService.MaxPause),
             };
             var problem = await JS.InvokeAsync<string?>("lemon.voice.sample", SpeechService.SampleText, options);
             _voiceProblem = string.IsNullOrEmpty(problem) ? null : problem;
@@ -584,6 +588,8 @@
             e.Speech.VoiceModelId = e.Speech.VoiceModelId.Trim();
             e.Speech.Speed = Math.Clamp(e.Speech.Speed, 0.5, 2.0);
             e.Speech.Pitch = Math.Clamp(e.Speech.Pitch, SpeechService.MinPitch, SpeechService.MaxPitch);
+            e.Speech.Pause = Math.Clamp(e.Speech.Pause, 0.0, SpeechService.MaxPause);
+            e.Speech.ParagraphPause = Math.Clamp(e.Speech.ParagraphPause, 0.0, SpeechService.MaxPause);
             e.Backup.BackupFolder = e.Backup.BackupFolder.Trim();
             e.AppData.DataFolder = e.AppData.DataFolder.Trim();
 

@@ -63,13 +63,19 @@ public class SpeechSettings
     public string VoiceModelId { get; set; } = "";
 
     /// <summary>The voice (one of SpeechService.Voices).</summary>
-    public string Voice { get; set; } = "bf_emma";
+    public string Voice { get; set; } = "af_heart";
 
     /// <summary>How fast it speaks, 0.5 to 2.</summary>
     public double Speed { get; set; } = 1.0;
 
     /// <summary>Higher or lower than the voice as it is, in semitones (-6 to 12; 12 is an octave), at the same speed.</summary>
     public double Pitch { get; set; }
+
+    /// <summary>Seconds of silence added between pieces of speech, 0 to 3.</summary>
+    public double Pause { get; set; }
+
+    /// <summary>Seconds of silence after a paragraph, list item or heading, 0 to 3.</summary>
+    public double ParagraphPause { get; set; } = 0.3;
 }
 
 public class AppDataSettings
@@ -299,6 +305,8 @@ public class AppSettings
         target.Speech.Voice = Speech.Voice;
         target.Speech.Speed = Speech.Speed;
         target.Speech.Pitch = Speech.Pitch;
+        target.Speech.Pause = Speech.Pause;
+        target.Speech.ParagraphPause = Speech.ParagraphPause;
 
         target.Assistant.SystemPrompt = Assistant.SystemPrompt;
         target.Assistant.MaxReplyTokens = Assistant.MaxReplyTokens;

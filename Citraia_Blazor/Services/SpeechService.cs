@@ -10,7 +10,8 @@ public class SpeechException(string message) : Exception(message);
 /// The voice, model, speed and pitch are only sent by Try this voice, with the values in the Settings form before they
 /// are saved; anything left out comes from the saved settings.
 /// </remarks>
-public sealed record SpeakRequest(string? Text, string? Voice = null, string? Model = null, double? Speed = null, double? Pitch = null);
+public sealed record SpeakRequest(string? Text, string? Voice = null, string? Model = null, double? Speed = null, double? Pitch = null,
+    double? Pause = null, double? ParagraphPause = null);
 
 /// <summary>
 /// Dictation: the microphone button records in the browser and posts a small WAV file to /api/dictate, which
@@ -50,9 +51,10 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
 
     public const int MaxSpeakChars = 2000;
 
-    public const double MinSpeed = 0.5, MaxSpeed = 2.0, MinPitch = -6.0, MaxPitch = 12.0;
+    public const double MinSpeed = 0.5, MaxSpeed = 2.0, MinPitch = -6.0, MaxPitch = 12.0, MaxPause = 3.0;
 
-    public const string SampleText = "Hello, I am Citraia. This is how I sound.";
+    // Two lines, so the pause between paragraphs can be heard too.
+    public const string SampleText = "Hello, I am Citraia. This is how I sound.\nThis is a second line, so you can hear the pause after a paragraph.";
 
     /// <summary>
     /// How much faster the browser plays a recording to raise its pitch by this many semitones. Playing faster raises the
@@ -63,16 +65,33 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
     /// <summary>The playback rate for the pitch asked for, or the saved pitch when none is asked.</summary>
     public double RateFor(double? pitch) => PlaybackRate(pitch ?? settings.Speech.Pitch);
 
+    /// <summary>Seconds of silence to leave after a piece of speech: more after a paragraph, list item or heading.</summary>
+    public double GapFor(bool paragraph, double? pause = null, double? paragraphPause = null)
+    {
+        var between = pause ?? settings.Speech.Pause;
+        var afterParagraph = paragraphPause ?? settings.Speech.ParagraphPause;
+        return Math.Clamp(paragraph ? Math.Max(between, afterParagraph) : between, 0.0, MaxPause);
+    }
+
     public const string NoVoiceModel = "Lemonade has no text-to-speech model downloaded. Download kokoro-v1 in Lemonade, then try again.";
 
-    /// <summary>The voices offered in Settings (the ones tried on a real Lemonade Server), British first.</summary>
+    /// <summary>
+    /// The American and British English voices of Kokoro (all tried on a real Lemonade Server). Heart is the default, with
+    /// Bella a close second. Kokoro has more voices in other languages; they read English with an accent.
+    /// </summary>
     public static readonly (string Id, string Label)[] Voices =
     [
-        ("bf_emma", "Emma (British, woman)"), ("bf_isabella", "Isabella (British, woman)"), ("bf_alice", "Alice (British, woman)"),
-        ("bm_george", "George (British, man)"), ("bm_lewis", "Lewis (British, man)"), ("bm_daniel", "Daniel (British, man)"),
         ("af_heart", "Heart (American, woman)"), ("af_bella", "Bella (American, woman)"), ("af_nicole", "Nicole (American, woman)"),
-        ("af_sarah", "Sarah (American, woman)"), ("af_sky", "Sky (American, woman)"),
-        ("am_adam", "Adam (American, man)"), ("am_michael", "Michael (American, man)"),
+        ("af_sarah", "Sarah (American, woman)"), ("af_sky", "Sky (American, woman)"), ("af_alloy", "Alloy (American, woman)"),
+        ("af_aoede", "Aoede (American, woman)"), ("af_jessica", "Jessica (American, woman)"), ("af_kore", "Kore (American, woman)"),
+        ("af_nova", "Nova (American, woman)"), ("af_river", "River (American, woman)"),
+        ("am_adam", "Adam (American, man)"), ("am_michael", "Michael (American, man)"), ("am_echo", "Echo (American, man)"),
+        ("am_eric", "Eric (American, man)"), ("am_fenrir", "Fenrir (American, man)"), ("am_liam", "Liam (American, man)"),
+        ("am_onyx", "Onyx (American, man)"), ("am_puck", "Puck (American, man)"),
+        ("bf_emma", "Emma (British, woman)"), ("bf_isabella", "Isabella (British, woman)"), ("bf_alice", "Alice (British, woman)"),
+        ("bf_lily", "Lily (British, woman)"),
+        ("bm_george", "George (British, man)"), ("bm_lewis", "Lewis (British, man)"), ("bm_daniel", "Daniel (British, man)"),
+        ("bm_fable", "Fable (British, man)"),
     ];
 
     /// <summary>An MP3 recording of the text read aloud with the chosen voice.</summary>

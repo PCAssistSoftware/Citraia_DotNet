@@ -11,8 +11,33 @@ window.lemon = {
     mic: (function () {
         const TARGET_RATE = 16000, MAX_SECONDS = 600;
         let stream = null, context = null, source = null, node = null, chunks = [], rate = TARGET_RATE, kept = 0;
+        let analyser = null, meter = null, toAvatar = false, shown = 0;
+
+        // How loud the microphone is, many times a second, for the avatar (only while the app asks for it).
+        function startMeter() {
+            stopMeter();
+            analyser = context.createAnalyser();
+            analyser.fftSize = 1024;
+            source.connect(analyser); // a side branch: it is not connected onwards, so nothing is played
+            const samples = new Float32Array(analyser.fftSize);
+            meter = setInterval(function () {
+                if (!toAvatar) return;
+                analyser.getFloatTimeDomainData(samples);
+                let sum = 0;
+                for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
+                const loud = Math.min(1, Math.sqrt(sum / samples.length) * 6);
+                shown = loud > shown ? loud : shown * 0.8; // opens at once, closes more slowly
+                window.lemon.avatarSend({ type: 'level', value: shown });
+            }, 33);
+        }
+        function stopMeter() {
+            if (meter) { clearInterval(meter); meter = null; }
+            if (analyser) { try { analyser.disconnect(); } catch (e) { } analyser = null; }
+            shown = 0;
+        }
 
         function release() {
+            stopMeter();
             if (node) { node.onaudioprocess = null; try { node.disconnect(); } catch (e) { } }
             if (source) { try { source.disconnect(); } catch (e) { } }
             if (stream) { stream.getTracks().forEach(t => t.stop()); }
@@ -143,6 +168,7 @@ window.lemon = {
                     ratio = rate / TARGET_RATE; carry = new Float32Array(0); phase = 0; outgoing = [];
                     source = context.createMediaStreamSource(stream);
                     node = context.createScriptProcessor(4096, 1, 1);
+                    startMeter();
                     node.onaudioprocess = ev => {
                         const out = livePush(new Float32Array(ev.inputBuffer.getChannelData(0)));
                         for (let i = 0; i < out.length; i++) outgoing.push(out[i]);
@@ -189,6 +215,7 @@ window.lemon = {
                     source = context.createMediaStreamSource(stream);
                     node = context.createScriptProcessor(4096, 1, 1);
                     chunks = []; kept = 0;
+                    startMeter();
                     node.onaudioprocess = ev => {
                         if (kept >= MAX_SECONDS * rate) return;
                         const copy = new Float32Array(ev.inputBuffer.getChannelData(0));
@@ -218,6 +245,11 @@ window.lemon = {
                     return { error: 'server', message: 'The app could not be reached.' };
                 }
             },
+            // The app turns this on while the avatar is listening and off when it is busy or speaking.
+            avatarLevels(on) {
+                toAvatar = !!on;
+                if (!on) { shown = 0; window.lemon.avatarSend({ type: 'level', value: 0 }); }
+            },
             cancel() { release(); chunks = []; kept = 0; if (socket) { try { socket.close(); } catch (e) { } socket = null; } liveRef = null; },
         };
     })(),
@@ -228,7 +260,7 @@ window.lemon = {
     // when the sound starts and ends (OnVoiceEvent), and an end always comes, even after an error.
     voice: (function () {
         const LOOKAHEAD = 3;  // pieces fetched ahead of the one playing
-        let ctx = null, analyser = null, run = null, meter = null, level = 0, host = null;
+        let ctx = null, analyser = null, run = null, meter = null, level = 0, host = null, paused = false;
 
         function context() {
             if (!ctx) {
@@ -241,7 +273,7 @@ window.lemon = {
             return ctx;
         }
         // Browsers only let a page make sound after the person has used it, so the first click or key press readies the sound.
-        function unlock() { try { const c = context(); if (c.state === 'suspended') c.resume(); } catch (e) { } }
+        function unlock() { if (paused) return; try { const c = context(); if (c.state === 'suspended') c.resume(); } catch (e) { } }
         document.addEventListener('pointerdown', unlock, true);
         document.addEventListener('keydown', unlock, true);
 
@@ -256,7 +288,7 @@ window.lemon = {
                 analyser.getFloatTimeDomainData(samples);
                 let sum = 0;
                 for (let i = 0; i < samples.length; i++) sum += samples[i] * samples[i];
-                const loud = Math.min(1, Math.sqrt(sum / samples.length) * 5);
+                const loud = ctx.state === 'running' ? Math.min(1, Math.sqrt(sum / samples.length) * 5) : 0; // paused: a still mouth
                 level = loud > level ? loud : level * 0.6 + loud * 0.4;  // open quickly, close a little slower
                 avatarLevel(level);
             }, 33);
@@ -277,7 +309,8 @@ window.lemon = {
                     throw new Error(data.error || ('HTTP ' + response.status));
                 }
                 const rate = Math.max(0.25, Math.min(4, parseFloat(response.headers.get('X-Voice-Rate')) || 1));
-                return { buffer: await context().decodeAudioData(await response.arrayBuffer()), rate: rate };
+                const gap = Math.max(0, Math.min(5, parseFloat(response.headers.get('X-Voice-Gap')) || 0));
+                return { buffer: await context().decodeAudioData(await response.arrayBuffer()), rate: rate, gap: gap };
             });
         }
         // Starts the requests for the pieces about to be played (not all of a long text at once).
@@ -289,6 +322,7 @@ window.lemon = {
         function finishRun(r) {
             if (r.over) return;
             r.over = true;
+            if (paused) { paused = false; try { ctx.resume(); } catch (e) { } }
             if (run === r) { run = null; stopMeter(); }
             emit('end', r.id);
             if (r.done) r.done(r.message);
@@ -315,8 +349,8 @@ window.lemon = {
                     }
                     if (r.dead) return;
                     const c = context();
-                    if (c.state === 'suspended') { try { await c.resume(); } catch (e) { } }
-                    if (c.state === 'suspended') { fail(r, 'The browser is not allowing sound yet. Click anywhere on the page and try again.'); return; }
+                    if (c.state === 'suspended' && !paused) { try { await c.resume(); } catch (e) { } }
+                    if (c.state === 'suspended' && !paused) { fail(r, 'The browser is not allowing sound yet. Click anywhere on the page and try again.'); return; }
                     const buffer = got.buffer;
                     const source = c.createBufferSource();
                     source.buffer = buffer;
@@ -324,7 +358,7 @@ window.lemon = {
                     source.connect(analyser);
                     const at = Math.max(c.currentTime + 0.03, r.playAt);
                     source.start(at);
-                    r.playAt = at + buffer.duration / got.rate;
+                    r.playAt = at + buffer.duration / got.rate + got.gap;
                     r.sources.push(source);
                     r.playing++;
                     source.onended = function () { r.playing--; maybeEnd(r); };
@@ -368,18 +402,33 @@ window.lemon = {
                 r.closed = true;
                 wake(r);
             },
-            // Says one short text with the given options (Try this voice); the promise gives '' when it was heard,
-            // else what went wrong.
+            // Hold the sound where it is (and the avatar's mouth still), or carry on from there.
+            pause: function () {
+                if (!run || !ctx || paused) return;
+                paused = true;
+                ctx.suspend();
+                emit('pause', run.id);
+            },
+            resume: function () {
+                if (!paused) return;
+                paused = false;
+                ctx.resume();
+                if (run) emit('resume', run.id);
+            },
+            // Says a short text (each line a paragraph) with the given options (Try this voice); the promise gives ''
+            // when it was heard, else what went wrong.
             sample: function (text, opts) {
                 return new Promise(function (resolve) {
                     const id = 'sample-' + Date.now();
                     self.start(id, null, opts);
                     run.done = resolve;
-                    self.add(id, text);
+                    const lines = String(text).split('\n').filter(function (l) { return l.trim(); });
+                    lines.forEach(function (l, i) { self.add(id, i < lines.length - 1 ? l + '\n' : l); });
                     self.close(id);
                 });
             },
             stop: function () {
+                if (paused) { paused = false; try { ctx.resume(); } catch (e) { } }
                 const r = run;
                 if (!r) return;
                 r.dead = true;

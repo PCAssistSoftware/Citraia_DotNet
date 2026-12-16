@@ -261,11 +261,16 @@ app.MapPost("/api/speak", async (HttpRequest request, SpeechService speech, AppS
     // The recording is made slower by the pitch's playback rate; the browser plays it that much faster (the header says how much).
     body = body with { Voice = Truncate(body.Voice), Model = Truncate(body.Model),
         Speed = body.Speed is double sp ? Math.Clamp(sp, SpeechService.MinSpeed, SpeechService.MaxSpeed) : null,
-        Pitch = body.Pitch is double pi ? Math.Clamp(pi, SpeechService.MinPitch, SpeechService.MaxPitch) : null };
+        Pitch = body.Pitch is double pi ? Math.Clamp(pi, SpeechService.MinPitch, SpeechService.MaxPitch) : null,
+        Pause = body.Pause is double pa ? Math.Clamp(pa, 0.0, SpeechService.MaxPause) : null,
+        ParagraphPause = body.ParagraphPause is double pp ? Math.Clamp(pp, 0.0, SpeechService.MaxPause) : null };
     try
     {
         var audio = await speech.SpeakAsync(body.Text ?? "", body, cancellationToken);
         request.HttpContext.Response.Headers["X-Voice-Rate"] = speech.RateFor(body.Pitch).ToString("0.0000", System.Globalization.CultureInfo.InvariantCulture);
+        // A piece that ends a paragraph, list item or heading carries a newline at its end: a longer pause follows it.
+        var gap = speech.GapFor((body.Text ?? "").EndsWith(SpeechText.ParagraphEnd, StringComparison.Ordinal), body.Pause, body.ParagraphPause);
+        request.HttpContext.Response.Headers["X-Voice-Gap"] = gap.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
         return Results.File(audio, "audio/mpeg");
     }
     catch (SpeechException ex) { return Results.Json(new { error = ex.Message }, statusCode: 422); }

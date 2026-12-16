@@ -15,6 +15,7 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
 {
     public const double SleepAfterSeconds = 300;   // nothing happening for this long: the cat goes to sleep
     public const double ListenSeconds = 4;         // after the last key press, back to idle
+    public const double DictationTailSeconds = 1;  // after the microphone goes off, it listens a moment longer
     public const double MoodSeconds = 6;           // how long a happy or annoyed look lasts
     public const double TalkAfterSeconds = 2.5;    // the mouth keeps going this long after the reply arrived
     // A reply that is read aloud ends when the voice does. If the page never says so (a browser that dropped the message),
@@ -50,6 +51,14 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
     /// <summary>A scheduled job is running (its work is not a reply on this screen).</summary>
     public bool JobActive { get; private set; }
     public bool ModelReady { get; private set; } = true;
+    /// <summary>The microphone is on: the avatar listens for as long as it stays on.</summary>
+    public bool Dictating { get; private set; }
+
+    /// <summary>
+    /// Whether the microphone's loudness should move the avatar: only while it listens, not while it works or speaks
+    /// (it would fight the mouth).
+    /// </summary>
+    public bool LevelsWanted => Dictating && ModelReady && !Busy && !JobActive && !Voiced && !AudioPlaying && State == "listening";
 
     /// <summary>
     /// The avatars offered in Settings, lemons first (Citron is the default), then the cats. Lemons are drawn by
@@ -93,6 +102,21 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
         if (Busy || !ModelReady) return;
         _listeningUntil = _clock() + ListenSeconds;
         SetState("listening");
+    }
+
+    /// <summary>The microphone was switched on.</summary>
+    public void DictationStarted()
+    {
+        Dictating = true;
+        Typing();
+    }
+
+    /// <summary>The microphone was switched off: listening ends a moment later, as it does after typing.</summary>
+    public void DictationEnded()
+    {
+        Dictating = false;
+        Touch();
+        _listeningUntil = _clock() + DictationTailSeconds;
     }
 
     public void TurnStarted()
@@ -228,7 +252,13 @@ public sealed class AvatarBrain(Action<object> send, Func<double>? clock = null,
             send(new { type = "textStop" });
             SetState("idle");
         }
-        if (State == "listening" && now >= _listeningUntil) SetState("idle");
+        if (Dictating)
+        {
+            // Still dictating (live dictation carries on while a reply is written): back to listening when free.
+            _listeningUntil = now + ListenSeconds;
+            if (State == "idle" && ModelReady && !(Busy || JobActive || Voiced || AudioPlaying)) SetState("listening");
+        }
+        else if (State == "listening" && now >= _listeningUntil) SetState("idle");
         if (Mood != "neutral" && now >= _moodUntil) SetMood("neutral");
         if (JobActive && !Busy && State == "idle") SetState("thinking"); // back from listening or a mood while the job goes on
         if (!Busy && !JobActive && State == "idle" && (!ModelReady || Sleepy())) SetState("sleep");
