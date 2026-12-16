@@ -390,3 +390,8 @@ h1:focus {
 .scroll-down-button.scroll-down-on { display: flex; }
 
 .scroll-down-button:hover { border-color: var(--accent); color: var(--accent); }
+
+/* What a search found inside the message it scrolled to: the words (browser highlight), and a short glow on the message. */
+::highlight(lemon-search) { background-color: #FFD24D; color: inherit; }
+.message-row.search-found { animation: search-found 2.5s ease-out; }
+@keyframes search-found { 0% { background: var(--match-bg); } 100% { background: transparent; } }

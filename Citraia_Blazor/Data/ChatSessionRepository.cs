@@ -17,6 +17,9 @@ public class StoredChatMessage
     public string? ToolCallTimes { get; set; }
 
     // What the turn cost, saved with an assistant reply (null on older rows and on other messages).
+    /// <summary>The message's row id, so a search can scroll to it.</summary>
+    public long Id { get; set; }
+
     public int? InputTokens { get; set; }
     public int? OutputTokens { get; set; }
     public double? TokensPerSecond { get; set; }
@@ -377,7 +380,7 @@ public class ChatSessionRepository(AppDatabase database)
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT m.SessionId, m.Content, snippet(MessagesFts, 0, char(2), char(3), '...', 16)
+            SELECT m.SessionId, m.Content, snippet(MessagesFts, 0, char(2), char(3), '...', 16), m.Id
             FROM MessagesFts
             JOIN Messages m ON m.Id = MessagesFts.rowid
             WHERE MessagesFts MATCH @ftsQuery AND m.Role != 'tool'
@@ -394,6 +397,7 @@ public class ChatSessionRepository(AppDatabase database)
             session.Snippet = picture is null
                 ? reader.GetString(2)
                 : SearchHighlight.SnippetFromText(words, typedQuery);
+            if (session.Snippet is not null) session.MatchMessageId = reader.GetInt64(3); // where the snippet came from
         }
     }
 
@@ -478,7 +482,7 @@ public class ChatSessionRepository(AppDatabase database)
         using var command = connection.CreateCommand();
         command.CommandText = """
             SELECT Role, Content, ReasoningContent, CreatedAt, ToolCalls,
-                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ToolCallTimes, ReplySeconds FROM Messages
+                   InputTokens, OutputTokens, TokensPerSecond, TimeToFirstToken, ToolCallTimes, ReplySeconds, Id FROM Messages
             WHERE SessionId = @sessionId
             ORDER BY Id ASC;
             """;
@@ -500,6 +504,7 @@ public class ChatSessionRepository(AppDatabase database)
                 TimeToFirstToken = reader.IsDBNull(8) ? null : reader.GetDouble(8),
                 ToolCallTimes = reader.IsDBNull(9) ? null : reader.GetString(9),
                 ReplySeconds = reader.IsDBNull(10) ? null : reader.GetDouble(10),
+                Id = reader.GetInt64(11),
             });
         }
 

@@ -29,6 +29,9 @@ public class ChatSessionSummary
     /// <summary>A few words of the best matching message, with matched words wrapped in SearchHighlight's marker characters. Null when the chat matched only by title, folder or tag.</summary>
     public string? Snippet { get; set; }
 
+    /// <summary>The id of the message the snippet came from, so opening the chat can scroll to it. Null when there is no snippet.</summary>
+    public long? MatchMessageId { get; set; }
+
     public List<string> Tags { get; set; } = [];
     public bool HasTags => Tags.Count > 0;
 }

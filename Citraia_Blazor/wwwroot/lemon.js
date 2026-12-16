@@ -642,3 +642,49 @@ window.lemon = {
         document.documentElement.style.removeProperty(handle.dataset.var);
     });
 })();
+
+// Scrolling to the message a search found, and marking the typed words inside it. The words are marked with the
+// browser's own highlight feature, which paints over text without changing the page, so a bubble that Blazor
+// redraws does not lose or break it. Where the browser lacks it, the message still scrolls into view and glows.
+(function () {
+    window.lemon.clearHighlight = function () {
+        if (window.CSS && CSS.highlights) CSS.highlights.delete('lemon-search');
+    };
+    function highlight(root, words) {
+        window.lemon.clearHighlight();
+        if (!root || !words || !words.length || !window.CSS || !CSS.highlights || typeof Highlight === 'undefined') return;
+        const escaped = words.filter(Boolean).map(function (w) { return w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'); });
+        if (!escaped.length) return;
+        // A search matches the beginnings of words ("hik" finds "hiking"), so the typed part is marked where a word starts.
+        const pattern = new RegExp('(?<![\\p{L}\\p{N}])(?:' + escaped.join('|') + ')', 'giu');
+        const ranges = [];
+        const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+        for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+            pattern.lastIndex = 0;
+            let found;
+            while ((found = pattern.exec(node.data)) !== null) {
+                const range = new Range();
+                range.setStart(node, found.index);
+                range.setEnd(node, found.index + found[0].length);
+                ranges.push(range);
+                if (found[0].length === 0) pattern.lastIndex++;
+            }
+        }
+        if (ranges.length) CSS.highlights.set('lemon-search', new Highlight(...ranges));
+    }
+    // The message may not be on screen yet (it is drawn as the chat opens), so look a few times.
+    window.lemon.jumpTo = function (id, words, tries) {
+        tries = tries || 0;
+        const element = document.querySelector('.message-row.m-' + id);
+        if (!element) {
+            if (tries < 20) setTimeout(function () { window.lemon.jumpTo(id, words, tries + 1); }, 100);
+            return;
+        }
+        element.scrollIntoView({ block: 'center' });
+        element.classList.remove('search-found');
+        void element.offsetWidth; // lets the glow start again if it was just playing
+        element.classList.add('search-found');
+        setTimeout(function () { element.classList.remove('search-found'); }, 2600);
+        highlight(element, words);
+    };
+})();

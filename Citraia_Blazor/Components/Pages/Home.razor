@@ -69,7 +69,7 @@
                 {
                     @foreach (var session in group.Sessions)
                     {
-                        <div class="session-row @(session.Id == _currentSessionId ? "selected" : "")" @onclick="() => LoadSession(session.Id)">
+                        <div class="session-row @(session.Id == _currentSessionId ? "selected" : "")" @onclick="() => LoadSession(session.Id, jumpTo: session.MatchMessageId, search: session.SearchQuery)">
                             <div class="session-main">
                                 @if (_renamingSessionId == session.Id)
                                 {
@@ -225,7 +225,7 @@
                 {
                     <div class="date-divider"><span>@message.DateDividerText</span></div>
                 }
-                <div class="message-row @(message.IsUser ? "user" : "assistant")">
+                <div class="message-row @(message.IsUser ? "user" : "assistant") @(message.StoredId is { } storedId ? $"m-{storedId}" : "")">
                 @if (!message.IsUser)
                 {
                     @* Assistant avatar (the WPF app shows a robot here too) - an inline SVG (Lucide "bot", MIT) rather than the emoji, so it renders the same everywhere. *@
@@ -1150,6 +1150,9 @@
     private class DisplayMessage
     {
         public required bool IsUser { get; init; }
+
+        /// <summary>The saved message this bubble shows (null for one just typed or streaming), so a search can scroll to it.</summary>
+        public long? StoredId { get; init; }
 
         /// <summary>Set on the app's answer to a slash command (what was typed): a note that is never saved or sent to the model.</summary>
         public string? CommandTyped { get; init; }
@@ -2190,9 +2193,13 @@
     private void ToggleStats() { _statsOpen = !_statsOpen; _sidebarOpen = false; }
     private void CloseDrawers() { _sidebarOpen = false; _statsOpen = false; }
 
-    private void LoadSession(string sessionId, bool forceReload = false)
+    // Set when a chat is opened from a search result: after the page draws, scroll to this message and mark the words.
+    private (long? MessageId, string[] Words)? _pendingJump;
+
+    private void LoadSession(string sessionId, bool forceReload = false, long? jumpTo = null, string search = "")
     {
         _sidebarOpen = false;
+        _pendingJump = (jumpTo, jumpTo is null ? [] : search.Split(' ', StringSplitOptions.RemoveEmptyEntries));
         if (sessionId == _currentSessionId && !forceReload) return;
         _ = StopVoiceAsync();
 
@@ -2221,7 +2228,7 @@
         foreach (var stored in storedMessages)
         {
             var isUser = string.Equals(stored.Role, ChatRole.User.Value, StringComparison.OrdinalIgnoreCase);
-            var displayMessage = new DisplayMessage { IsUser = isUser, Text = stored.Content, ReasoningText = stored.ReasoningContent ?? "", CreatedAt = stored.CreatedAt.ToLocalTime() };
+            var displayMessage = new DisplayMessage { IsUser = isUser, StoredId = stored.Id, Text = stored.Content, ReasoningText = stored.ReasoningContent ?? "", CreatedAt = stored.CreatedAt.ToLocalTime() };
 
             if (isUser)
             {
@@ -2621,6 +2628,17 @@
         {
             _selfReference = DotNetObjectReference.Create(this);
             try { await JS.InvokeVoidAsync("lemon.initChatInput", _inputBox, _selfReference); } catch (JSException) { }
+        }
+
+        if (_pendingJump is { } jump)
+        {
+            _pendingJump = null;
+            try
+            {
+                if (jump.MessageId is { } messageId) await JS.InvokeVoidAsync("lemon.jumpTo", messageId, jump.Words);
+                else await JS.InvokeVoidAsync("lemon.clearHighlight");
+            }
+            catch (Exception ex) when (ex is JSException or InvalidOperationException) { /* the page is closing */ }
         }
 
         try
