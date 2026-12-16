@@ -20,7 +20,19 @@ using CitraiaBlazor.Prompts;
 using CitraiaBlazor.Scheduler;
 using CitraiaBlazor.Services;
 
-var builder = WebApplication.CreateBuilder(args);
+// --https and --https-name are this app's own switches. They are taken out of the arguments first, because the command line
+// reader would otherwise treat the word after --https as its value (and swallow, for example, a following --urls).
+var useHttps = Environment.GetEnvironmentVariable("CITRAIA_HTTPS") is "1" or "true";
+var httpsNames = new List<string>();
+var remainingArgs = new List<string>();
+for (var i = 0; i < args.Length; i++)
+{
+    if (args[i] == "--https") useHttps = true;
+    else if (args[i] == "--https-name" && i + 1 < args.Length) httpsNames.Add(args[++i]);
+    else remainingArgs.Add(args[i]);
+}
+
+var builder = WebApplication.CreateBuilder(remainingArgs.ToArray());
 
 // Add services to the container.
 builder.Services.AddRazorComponents()
@@ -34,6 +46,22 @@ builder.Services.AddRazorComponents()
 // composition root (App.axaml.cs).
 var settingsStore = new AppSettingsStore();
 var settings = settingsStore.LoadFresh();
+
+// Serve over https:// with a certificate the app makes for itself (see SelfSignedCertificate): the microphone only works from
+// another computer over https. The addresses already chosen (--urls, ASPNETCORE_URLS, the launch profile) keep their host and
+// port and only change from http to https.
+if (useHttps)
+{
+    var (certificate, created, certificateFolder) = SelfSignedCertificate.EnsureCertificate(settings.AppData.ResolvedDataFolder(), httpsNames);
+    builder.WebHost.ConfigureKestrel(kestrel => kestrel.ConfigureHttpsDefaults(https => https.ServerCertificate = certificate));
+    var chosen = builder.Configuration["urls"] ?? "http://localhost:5000";
+    builder.WebHost.UseUrls(string.Join(';', chosen.Split(';', StringSplitOptions.RemoveEmptyEntries)
+        .Select(url => url.Trim().Replace("http://", "https://", StringComparison.OrdinalIgnoreCase))
+        .Distinct(StringComparer.OrdinalIgnoreCase)));
+    if (created)
+        Console.WriteLine($"Made a certificate for https:// in {certificateFolder}. Each browser shows a \"not secure\" warning the first time "
+            + "(nothing vouches for a certificate the app made itself): choose Advanced, then continue to the page. After that the microphone works.");
+}
 builder.Services.AddSingleton(settingsStore);
 builder.Services.AddSingleton(settings);
 

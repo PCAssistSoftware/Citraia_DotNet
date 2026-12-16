@@ -83,7 +83,7 @@ cd Citraia_Blazor
 dotnet run --urls http://localhost:5031
 ```
 
-then browse to `http://localhost:5031`. **There is no login**, so only bind it to your own machine or a network you trust (see the note in the Blazor project's own notes about adding authentication before exposing it more widely). `dotnet publish -c Debug` writes a ready-to-copy folder (`bin\Debug\publish\`) that needs only the .NET 10 ASP.NET Core runtime on the target machine: run `dotnet CitraiaBlazor.dll --urls ...` from inside it.
+then browse to `http://localhost:5031`. To use the microphone from another computer, add `--https` (`dotnet run --urls http://0.0.0.0:5031 --https`, then browse to `https://name:5031`): the app makes its own certificate the first time (for this computer's name and network addresses, plus any `--https-name NAME`) and keeps it in the data folder, in a `tls` folder. A browser only allows the microphone on `https://` or `localhost`. Because nothing vouches for a certificate the app made itself, each browser shows a "not secure" warning the first time: choose Advanced, then continue to the page. Plain `http://` stops working on that port once `--https` is on. **There is no login**, so only bind it to your own machine or a network you trust (see the note in the Blazor project's own notes about adding authentication before exposing it more widely). `dotnet publish -c Debug` writes a ready-to-copy folder (`bin\Debug\publish\`) that needs only the .NET 10 ASP.NET Core runtime on the target machine: run `dotnet CitraiaBlazor.dll --urls ...` from inside it.
 
 > **Build note (Avalonia and Blazor):** they use `SixLabors.ImageSharp` 4.x, which needs a licence file for **Release** builds (Debug builds work and just print a warning). See [Six Labors' licensing](https://sixlabors.com/pricing/) if you want Release builds.
 
@@ -151,6 +151,7 @@ A deliberate design priority throughout:
 
 - Folders and tags for the sidebar
 - Full-text search across all chats (titles, message text, folder names and tags - Avalonia and Blazor), with the matching words highlighted; in Blazor and Avalonia, opening a result scrolls to the message that matched and marks the words in it
+- Built-in https (Blazor): `--https` serves the page over `https://` with a certificate the app makes for itself, so the browser allows the microphone from another computer
 - Find in this chat (Blazor and Avalonia): Ctrl+F or the magnifier in the header marks every match in the open chat, says how many there are and steps through them with Enter and Shift+Enter
 - Auto-tagging (e.g. `image`, `scheduled`) so a session's origin is visible at a glance
 - Export any chat to Markdown, with thinking/tool use/images all preserved
