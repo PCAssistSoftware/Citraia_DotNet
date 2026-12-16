@@ -1,8 +1,12 @@
+using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using CitraiaAvalonia.Controls;
 using CitraiaAvalonia.Services;
 using CitraiaAvalonia.ViewModels;
 
@@ -22,6 +26,52 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Opened += OnWindowOpened;
+        DataContextChanged += (_, _) =>
+        {
+            if (DataContext is MainViewModel viewModel) viewModel.ScrollToMessageRequested += OnScrollToMessage;
+        };
+    }
+
+    // A row of the search results was clicked: its chat is open by now (selecting a row loads it), so ask for the jump to
+    // the message that matched. Done here and not when the chat loads so that clicking the chat that is already open works too.
+    private void OnSidebarTapped(object? sender, TappedEventArgs e)
+    {
+        if (DataContext is not MainViewModel viewModel || e.Source is not Visual source) return;
+        if (source.FindAncestorOfType<Button>() is not null) return; // the row's own menu button
+        if ((source as StyledElement)?.DataContext is ChatSessionSummary session) viewModel.JumpToMatch(session);
+    }
+
+    // Scrolls the message list so the bubble is in the middle, glows it for a moment and marks the typed words in it. The
+    // list is laid out as the chat opens, so it looks for the bubble a few times, and places it a second time once the
+    // Markdown inside the bubbles above it has settled.
+    private void OnScrollToMessage(ChatMessageViewModel bubble, string[] words)
+    {
+        _autoScrollToBottom = false; // do not let a freshly opened chat pull the view back to the newest message
+        var tries = 0;
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
+        timer.Tick += (_, _) =>
+        {
+            tries++;
+            if (MessagesList.ContainerFromItem(bubble) is Control container && container.Bounds.Height > 0 && MessagesScroll.Extent.Height > 0)
+            {
+                timer.Stop();
+                PlaceInMiddle(container);
+                SearchMarker.Mark(container, words);
+                bubble.IsSearchMatch = true;
+                DispatcherTimer.RunOnce(() => PlaceInMiddle(container), TimeSpan.FromMilliseconds(400));
+                DispatcherTimer.RunOnce(() => bubble.IsSearchMatch = false, TimeSpan.FromMilliseconds(2500));
+            }
+            else if (tries >= 20) timer.Stop();
+        };
+        timer.Start();
+    }
+
+    private void PlaceInMiddle(Control container)
+    {
+        if (MessagesScroll.Content is not Visual content || container.TranslatePoint(new Point(0, 0), content) is not { } top) return;
+        _autoScrollToBottom = false;
+        var y = Math.Max(0, top.Y - (MessagesScroll.Viewport.Height - container.Bounds.Height) / 2);
+        MessagesScroll.Offset = new Vector(0, y);
     }
 
     // Context-usage breakdown popup - a hoverable Border, not a click

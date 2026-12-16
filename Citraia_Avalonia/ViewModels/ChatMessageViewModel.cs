@@ -13,6 +13,13 @@ public partial class ChatMessageViewModel : ObservableObject
 {
     public bool IsUser { get; }
 
+    /// <summary>The saved message this bubble shows (null for one just typed or streaming), so a search can scroll to it.</summary>
+    public long? StoredId { get; init; }
+
+    /// <summary>True for a moment after a search scrolled to this bubble, so it glows.</summary>
+    [ObservableProperty]
+    private bool _isSearchMatch;
+
     /// <summary>Set on the app's answer to a slash command (what was typed): a note that is never saved or sent to the model.</summary>
     public string? CommandTyped { get; init; }
     public bool IsCommandNote => CommandTyped is not null;

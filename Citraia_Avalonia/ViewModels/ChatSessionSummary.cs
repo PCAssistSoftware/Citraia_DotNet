@@ -24,6 +24,9 @@ public partial class ChatSessionSummary : ObservableObject
     /// <summary>A few words of the best matching message, with matched words wrapped in SearchHighlight's marker characters. Null when the chat matched only by title, folder or tag.</summary>
     public string? Snippet { get; set; }
 
+    /// <summary>The id of the message the snippet came from, so opening the chat can scroll to it. Null when there is no snippet.</summary>
+    public long? MatchMessageId { get; set; }
+
     public bool HasSnippet => !string.IsNullOrEmpty(Snippet);
 
     /// <summary>The title in pieces, the matched ones flagged, for the sidebar to draw.</summary>

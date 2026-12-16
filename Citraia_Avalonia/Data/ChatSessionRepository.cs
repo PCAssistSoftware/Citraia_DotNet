@@ -5,6 +5,9 @@ namespace CitraiaAvalonia.Data;
 /// <summary>One row loaded back from Messages - ready to rebuild the chat window's history from.</summary>
 public class StoredChatMessage
 {
+    /// <summary>The message's row id, so a search can scroll to it.</summary>
+    public long Id { get; set; }
+
     public string Role { get; set; } = "";
     public string Content { get; set; } = "";
     public string? ReasoningContent { get; set; }
@@ -372,7 +375,7 @@ public class ChatSessionRepository(AppDatabase database)
 
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT m.SessionId, m.Content, snippet(MessagesFts, 0, char(2), char(3), '...', 16)
+            SELECT m.SessionId, m.Content, snippet(MessagesFts, 0, char(2), char(3), '...', 16), m.Id
             FROM MessagesFts
             JOIN Messages m ON m.Id = MessagesFts.rowid
             WHERE MessagesFts MATCH @ftsQuery AND m.Role != 'tool'
@@ -389,6 +392,7 @@ public class ChatSessionRepository(AppDatabase database)
             session.Snippet = picture is null
                 ? reader.GetString(2)
                 : SearchHighlight.SnippetFromText(words, typedQuery);
+            if (session.Snippet is not null) session.MatchMessageId = reader.GetInt64(3); // where the snippet came from
         }
     }
 
@@ -482,7 +486,7 @@ public class ChatSessionRepository(AppDatabase database)
         using var connection = database.OpenConnection();
         using var command = connection.CreateCommand();
         command.CommandText = """
-            SELECT Role, Content, ReasoningContent, CreatedAt, ToolCalls, ToolCallTimes FROM Messages
+            SELECT Role, Content, ReasoningContent, CreatedAt, ToolCalls, ToolCallTimes, Id FROM Messages
             WHERE SessionId = @sessionId
             ORDER BY Id ASC;
             """;
@@ -499,6 +503,7 @@ public class ChatSessionRepository(AppDatabase database)
                 CreatedAt = DateTimeHelpers.ParseUtc(reader.GetString(3)),
                 ToolCalls = reader.IsDBNull(4) ? null : reader.GetString(4),
                 ToolCallTimes = reader.IsDBNull(5) ? null : reader.GetString(5),
+                Id = reader.GetInt64(6),
             });
         }
 

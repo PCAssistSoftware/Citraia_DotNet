@@ -374,6 +374,22 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         }
     }
 
+    /// <summary>Raised when a chat opened from a search result should scroll to the bubble that matched (the window does the scrolling and marking).</summary>
+    public event Action<ChatMessageViewModel, string[]>? ScrollToMessageRequested;
+
+    /// <summary>
+    /// Called when a row of the search results is clicked, after its chat is open: asks the window to scroll to the message
+    /// the snippet came from. Does nothing for a row without a match, or one that is not the open chat.
+    /// </summary>
+    public void JumpToMatch(ChatSessionSummary session)
+    {
+        if (session.MatchMessageId is not { } id || string.IsNullOrWhiteSpace(session.SearchQuery)) return;
+        if (_selectedSession?.Id != session.Id) return;
+        var bubble = Messages.FirstOrDefault(m => m.StoredId == id);
+        if (bubble is null) return;
+        ScrollToMessageRequested?.Invoke(bubble, session.SearchQuery.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+    }
+
     private ChatSessionSummary? _selectedSession;
     public ChatSessionSummary? SelectedSession
     {
@@ -1249,14 +1265,14 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                 if (imagePath is not null && File.Exists(imagePath))
                 {
                     _history.Add(new ChatMessage(ChatRole.User, new List<AIContent> { new TextContent(stored.Content), _imageAttachmentService.BuildDataContent(imagePath) }));
-                    var imageBubble = new ChatMessageViewModel(isUser: true, initialText: remainingText, createdAt: stored.CreatedAt.ToLocalTime()) { AttachedImagePath = imagePath };
+                    var imageBubble = new ChatMessageViewModel(isUser: true, initialText: remainingText, createdAt: stored.CreatedAt.ToLocalTime()) { AttachedImagePath = imagePath, StoredId = stored.Id };
                     Messages.Add(imageBubble);
                     SetDateDividerIfNeeded(imageBubble);
                 }
                 else
                 {
                     _history.Add(new ChatMessage(ChatRole.User, stored.Content));
-                    var userReloadBubble = new ChatMessageViewModel(isUser: true, initialText: stored.Content, createdAt: stored.CreatedAt.ToLocalTime());
+                    var userReloadBubble = new ChatMessageViewModel(isUser: true, initialText: stored.Content, createdAt: stored.CreatedAt.ToLocalTime()) { StoredId = stored.Id };
                     Messages.Add(userReloadBubble);
                     SetDateDividerIfNeeded(userReloadBubble);
                 }
@@ -1267,6 +1283,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                 var bubble = new ChatMessageViewModel(isUser: false, initialText: stored.Content, createdAt: stored.CreatedAt.ToLocalTime())
                 {
                     IsReasoningExpanded = _settings.Ui.ThinkingPanelOpenByDefault,
+                    StoredId = stored.Id,
                 };
                 if (!string.IsNullOrEmpty(stored.ReasoningContent))
                 {

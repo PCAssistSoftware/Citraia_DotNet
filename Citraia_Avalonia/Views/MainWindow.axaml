@@ -29,6 +29,10 @@
         <Style Selector="Border.bubble">
             <Setter Property="Background" Value="{DynamicResource AssistantBubbleBg}" />
         </Style>
+        <!-- The message a search just scrolled to glows for a moment. -->
+        <Style Selector="Border.bubble.found">
+            <Setter Property="BoxShadow" Value="0 0 0 3 #FFC107" />
+        </Style>
         <Style Selector="Border.bubble.user">
             <Setter Property="Background" Value="{DynamicResource UserBubbleBg}" />
         </Style>
@@ -156,7 +160,7 @@
                  deliberately, so Avalonia picks the matching IMPLICIT
                  DataTemplate below (one per type, keyed only by DataType,
                  no x:Key) automatically per row. -->
-            <ListBox Grid.Row="3" Classes="sidebar-list" Background="Transparent" ItemsSource="{Binding SidebarItems}" SelectedItem="{Binding SelectedSidebarItem}">
+            <ListBox Grid.Row="3" Classes="sidebar-list" Background="Transparent" ItemsSource="{Binding SidebarItems}" SelectedItem="{Binding SelectedSidebarItem}" Tapped="OnSidebarTapped">
                 <ListBox.DataTemplates>
                     <DataTemplate x:DataType="vm:FolderHeaderSummary">
                         <Button Command="{Binding ToggleExpandedCommand}"
@@ -530,7 +534,7 @@
 
             <Grid Grid.Row="1">
             <ScrollViewer x:Name="MessagesScroll" ScrollChanged="OnMessagesScrollChanged">
-                <ItemsControl ItemsSource="{Binding Messages}">
+                <ItemsControl x:Name="MessagesList" ItemsSource="{Binding Messages}">
                     <ItemsControl.ItemTemplate>
                         <DataTemplate x:DataType="vm:ChatMessageViewModel">
                             <!-- An outer StackPanel just to stack
@@ -655,7 +659,8 @@
                                 <Border Padding="10,6"
                                         CornerRadius="10"
                                         Classes="bubble"
-                                        Classes.user="{Binding IsUser}">
+                                        Classes.user="{Binding IsUser}"
+                                        Classes.found="{Binding IsSearchMatch}">
                                     <Border.ContextMenu>
                                         <ContextMenu>
                                             <MenuItem Header="Copy" Click="OnCopyMessageTextClick">
