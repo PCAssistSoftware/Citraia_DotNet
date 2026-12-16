@@ -126,7 +126,6 @@ public static class Speakable
         line = Regex.Replace(line, @"\b(about|around|roughly|approximately)\s+~(?=\d)", "$1 ", RegexOptions.IgnoreCase);
         line = Regex.Replace(line, @"~(?=\d)", "about ");
         line = Regex.Replace(line, @"\band/or\b", "and or", RegexOptions.IgnoreCase);
-        line = Regex.Replace(line, @"\bCitraia\b", "Sitray-uh", RegexOptions.IgnoreCase);   // how the app's name is said
         line = Regex.Replace(line, @"#(?=\d)", "number ");
         line = Regex.Replace(line, @"\b24/7\b", "24 7");
         line = Regex.Replace(line, @"(?<=[A-Za-z0-9])_(?=[A-Za-z0-9])", " ");        // read_aloud: two words

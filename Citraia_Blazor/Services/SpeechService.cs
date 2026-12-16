@@ -73,6 +73,12 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
         return Math.Clamp(paragraph ? Math.Max(between, afterParagraph) : between, 0.0, MaxPause);
     }
 
+    /// <summary>
+    /// The text with the app's name respelled so the voice says it right (it would say "sit-ree-ah"). Done where the
+    /// text meets the voice, so every way of speaking (a reply, Try this voice) gets it.
+    /// </summary>
+    public static string SpokenName(string text) => System.Text.RegularExpressions.Regex.Replace(text, @"\bCitraia\b", "Sitray-uh", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+
     public const string NoVoiceModel = "Lemonade has no text-to-speech model downloaded. Download kokoro-v1 in Lemonade, then try again.";
 
     /// <summary>
@@ -100,7 +106,7 @@ public class SpeechService(LemonadeManagementClient client, AppSettings settings
     /// <summary>As above, with the voice, model, speed and pitch in <paramref name="ask"/> in place of the saved ones.</summary>
     public async Task<byte[]> SpeakAsync(string text, SpeakRequest? ask, CancellationToken cancellationToken)
     {
-        text = text.Trim();
+        text = SpokenName(text.Trim());
         if (text.Length == 0) throw new SpeechException("There is nothing to read.");
         if (text.Length > MaxSpeakChars) throw new SpeechException("That is too much to read in one piece.");
         var model = (string.IsNullOrWhiteSpace(ask?.Model) ? settings.Speech.VoiceModelId : ask!.Model!).Trim();
