@@ -12,6 +12,10 @@ The browser edition (C# / Blazor Server) - the same features as the desktop edit
 
 ![Overview, dark mode](<Blazor/Overview (dark).png>)
 
+**Find in this chat** - Ctrl+F or the magnifier in the header marks every match, the current one in orange, with a count and arrows
+
+![Find in this chat](<Blazor/Find in chat.png>)
+
 **The avatar** - the six lemons, Citron listening, thinking, speaking and asleep (fading to a wireframe), and the three cats
 
 ![The avatar](<Blazor/Avatar.png>)

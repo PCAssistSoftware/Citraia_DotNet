@@ -12,6 +12,10 @@ The cross-platform desktop app (C# / Avalonia) - the same features as the WPF ed
 
 ![Overview, dark mode](<Avalonia/Overview (dark).png>)
 
+**Find in this chat** - Ctrl+F or the magnifier in the header marks every match, outlines the message that holds the current one, and shows a count with arrows
+
+![Find in this chat](<Avalonia/Find in chat.png>)
+
 **Settings - Lemonade server**
 
 ![Settings](<Avalonia/Settings.png>)
