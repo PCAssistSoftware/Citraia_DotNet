@@ -26,6 +26,7 @@ public partial class MainWindow : Window
     {
         InitializeComponent();
         Opened += OnWindowOpened;
+        AddHandler(InputElement.KeyDownEvent, OnWindowKeyDown, RoutingStrategies.Tunnel); // Ctrl+F
         DataContextChanged += (_, _) =>
         {
             if (DataContext is MainViewModel viewModel) viewModel.ScrollToMessageRequested += OnScrollToMessage;
@@ -46,6 +47,18 @@ public partial class MainWindow : Window
     // Markdown inside the bubbles above it has settled.
     private void OnScrollToMessage(ChatMessageViewModel bubble, string[] words)
     {
+        RevealBubble(bubble, container =>
+        {
+            SearchMarker.Mark(container, words);
+            bubble.IsSearchMatch = true;
+            DispatcherTimer.RunOnce(() => bubble.IsSearchMatch = false, TimeSpan.FromMilliseconds(2500));
+        });
+    }
+
+    // Puts a bubble in the middle of the list and then runs `shown` on it. The bubble is looked for a few times because the
+    // list is laid out as a chat opens, and it is placed a second time once the Markdown in the bubbles above it has settled.
+    private void RevealBubble(ChatMessageViewModel bubble, Action<Control>? shown)
+    {
         _autoScrollToBottom = false; // do not let a freshly opened chat pull the view back to the newest message
         var tries = 0;
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(100) };
@@ -56,10 +69,8 @@ public partial class MainWindow : Window
             {
                 timer.Stop();
                 PlaceInMiddle(container);
-                SearchMarker.Mark(container, words);
-                bubble.IsSearchMatch = true;
+                shown?.Invoke(container);
                 DispatcherTimer.RunOnce(() => PlaceInMiddle(container), TimeSpan.FromMilliseconds(400));
-                DispatcherTimer.RunOnce(() => bubble.IsSearchMatch = false, TimeSpan.FromMilliseconds(2500));
             }
             else if (tries >= 20) timer.Stop();
         };

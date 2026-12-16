@@ -513,8 +513,12 @@
                      immediately) rather than a plain dot+label, with the
                      detailed connection error as a ToolTip - LastHealthCheckError
                      is null while healthy, so the tooltip doesn't show at all. -->
-                <Button Grid.Column="4"
-                        Background="Transparent"
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="14">
+                <Button Background="Transparent" BorderThickness="0" Padding="4" VerticalContentAlignment="Center"
+                        ToolTip.Tip="Find in this chat (Ctrl+F)" Click="OnFindButtonClick">
+                    <ctl:Icon Kind="search" Width="18" Height="18" />
+                </Button>
+                <Button Background="Transparent"
                         BorderThickness="0"
                         Padding="0"
                         VerticalContentAlignment="Center"
@@ -530,6 +534,7 @@
                                    Foreground="{DynamicResource TextMuted}" />
                     </StackPanel>
                 </Button>
+                </StackPanel>
             </Grid>
 
             <Grid Grid.Row="1">
@@ -768,6 +773,19 @@
                     </ItemsControl.ItemTemplate>
                 </ItemsControl>
             </ScrollViewer>
+            <!-- Find in this chat (Ctrl+F): the text to look for, how many matches there are, and previous / next / close. -->
+            <Border x:Name="FindBar" IsVisible="False" HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,8,24,0"
+                    Background="{DynamicResource Surface3}" BorderBrush="{DynamicResource BorderBrushLight}" BorderThickness="1"
+                    CornerRadius="8" Padding="6,4" BoxShadow="0 2 8 0 #40000000">
+                <StackPanel Orientation="Horizontal" Spacing="2">
+                    <TextBox x:Name="FindBox" Width="200" Watermark="Find in this chat" TextChanged="OnFindTextChanged" KeyDown="OnFindKeyDown" />
+                    <TextBlock x:Name="FindCount" MinWidth="64" TextAlignment="Right" VerticalAlignment="Center" Margin="6,0"
+                               FontSize="12" Foreground="{DynamicResource TextMuted}" />
+                    <Button Tag="prev" Click="OnFindStepClick" Padding="6" ToolTip.Tip="Previous match (Shift+Enter)"><ctl:Icon Kind="chevron-up" Width="14" Height="14" /></Button>
+                    <Button Tag="next" Click="OnFindStepClick" Padding="6" ToolTip.Tip="Next match (Enter)"><ctl:Icon Kind="chevron-down" Width="14" Height="14" /></Button>
+                    <Button Click="OnFindCloseClick" Padding="6" ToolTip.Tip="Close (Esc)"><ctl:Icon Kind="x" Width="14" Height="14" /></Button>
+                </StackPanel>
+            </Border>
             <!-- Over the bottom of a long chat that has been scrolled up: one click goes back to the newest message. -->
             <Button x:Name="ScrollToBottomButton" IsVisible="False" Click="OnScrollToBottomClick"
                     HorizontalAlignment="Center" VerticalAlignment="Bottom" Margin="0,0,0,16"

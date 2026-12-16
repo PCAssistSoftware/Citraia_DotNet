@@ -20,6 +20,9 @@ public partial class ChatMessageViewModel : ObservableObject
     [ObservableProperty]
     private bool _isSearchMatch;
 
+    /// <summary>Draws the bubble's text again from scratch (anything added to the drawn text, like search marks, is dropped).</summary>
+    public void RefreshText() => OnPropertyChanged(nameof(Text));
+
     /// <summary>Set on the app's answer to a slash command (what was typed): a note that is never saved or sent to the model.</summary>
     public string? CommandTyped { get; init; }
     public bool IsCommandNote => CommandTyped is not null;

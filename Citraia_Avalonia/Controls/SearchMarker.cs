@@ -16,6 +16,8 @@ namespace CitraiaAvalonia.Controls;
 /// </summary>
 public static class SearchMarker
 {
+    [ThreadStatic] private static bool _darkText;
+
     // What a piece keeps from the run it was cut from (only what was set on that run, so the rest is still inherited).
     private static readonly string[] CopiedLook =
     [
@@ -23,13 +25,16 @@ public static class SearchMarker
         "IsUnderline", "IsStrikethrough", "TextVerticalAlignment",
     ];
 
-    public static void Mark(Control bubble, IEnumerable<string> words)
+    /// <param name="wordStartOnly">True (the default) marks only where a word begins, like the chat search; false marks anywhere, like find in this chat.</param>
+    public static void Mark(Control bubble, IEnumerable<string> words, bool wordStartOnly = true)
     {
         var escaped = words.Where(w => w.Length > 0).Select(Regex.Escape).ToList();
         if (escaped.Count == 0) return;
-        var pattern = new Regex(@"(?<![\p{L}\p{N}])(?:" + string.Join("|", escaped) + ")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        var pattern = new Regex((wordStartOnly ? @"(?<![\p{L}\p{N}])" : "") + "(?:" + string.Join("|", escaped) + ")", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         if (!bubble.TryFindResource("MatchBg", bubble.ActualThemeVariant, out var found) || found is not IBrush brush) return;
 
+        // The light theme's highlight is pale, so a marked word gets dark text even inside a white-on-blue bubble.
+        _darkText = bubble.ActualThemeVariant != Avalonia.Styling.ThemeVariant.Dark;
         foreach (var block in bubble.GetVisualDescendants().OfType<CTextBlock>().ToList())
             MarkInlines(block.Content, pattern, brush);
     }
@@ -69,6 +74,8 @@ public static class SearchMarker
         return pieces;
     }
 
+    private static readonly IBrush DarkText = new SolidColorBrush(Color.Parse("#1B1F27"));
+
     private static CRun Piece(CRun from, string text, IBrush? background)
     {
         var run = new CRun { Text = text };
@@ -77,7 +84,11 @@ public static class SearchMarker
             if (Array.IndexOf(CopiedLook, property.Name) >= 0 && from.IsSet(property))
                 run.SetValue(property, from.GetValue(property));
         }
-        if (background is not null) run.Background = background;
+        if (background is not null)
+        {
+            run.Background = background;
+            if (_darkText) run.Foreground = DarkText;
+        }
         else if (from.IsSet(CRun.BackgroundProperty)) run.Background = from.Background;
         return run;
     }

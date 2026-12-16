@@ -151,6 +151,7 @@ A deliberate design priority throughout:
 
 - Folders and tags for the sidebar
 - Full-text search across all chats (titles, message text, folder names and tags - Avalonia and Blazor), with the matching words highlighted; in Blazor and Avalonia, opening a result scrolls to the message that matched and marks the words in it
+- Find in this chat (Blazor and Avalonia): Ctrl+F or the magnifier in the header marks every match in the open chat, says how many there are and steps through them with Enter and Shift+Enter
 - Auto-tagging (e.g. `image`, `scheduled`) so a session's origin is visible at a glance
 - Export any chat to Markdown, with thinking/tool use/images all preserved
 
