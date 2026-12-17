@@ -26,6 +26,13 @@
     </div>
 
     <div class="import-box">
+        <div class="find-servers">
+            <span>Find servers:</span>
+            <a id="mcp-find-github" href="https://github.com/mcp" target="_blank" rel="noopener noreferrer">github.com/mcp</a>
+            <a id="mcp-find-mcpservers" href="https://mcpservers.org/" target="_blank" rel="noopener noreferrer">mcpservers.org</a>
+            <a id="mcp-find-mcpmarket" href="https://mcpmarket.com/" target="_blank" rel="noopener noreferrer">mcpmarket.com</a>
+        </div>
+        <p class="trust-warning">Only add a server you trust. One added as a command is a program that runs on the computer Citraia is on, and any server's tools can act on your behalf. Being listed on these sites does not make a server safe.</p>
         <textarea @bind="_pendingConfigJson" placeholder='{"mcpServers": {"name": {"command": "npx", "args": [...], "env": {...}}}}' rows="4"></textarea>
         <button class="btn-primary" @onclick="ImportConfigJson" disabled="@string.IsNullOrWhiteSpace(_pendingConfigJson)">Import</button>
     </div>

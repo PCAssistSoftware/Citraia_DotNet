@@ -496,6 +496,13 @@
                                 <TextBlock Text="Lemonade's own tools" FontWeight="SemiBold" />
                                 <TextBlock Text="The Lemonade server you are connected to offers tools of its own: speech to text (Whisper), picture drawing and asking its other models. One click adds them. Some of them load other models, which can swap the one that is loaded. They ask before running, except the ones that only read (health, lists, search). You can switch off single tools under the server below." Foreground="{DynamicResource TextMuted}" FontSize="12" TextWrapping="Wrap" />
                                 <Button Classes="primary" Content="Add Lemonade's tools" Command="{Binding AddLemonadeMcpToolsCommand}" HorizontalAlignment="Left" Padding="10,4" Margin="0,0,0,8" />
+                                <WrapPanel>
+                                    <TextBlock Text="Find servers:" FontSize="12" Foreground="{DynamicResource TextMuted}" Margin="0,0,14,0" VerticalAlignment="Center" />
+                                    <HyperlinkButton Content="github.com/mcp" NavigateUri="https://github.com/mcp" Padding="0" Margin="0,0,14,0" FontSize="12" />
+                                    <HyperlinkButton Content="mcpservers.org" NavigateUri="https://mcpservers.org/" Padding="0" Margin="0,0,14,0" FontSize="12" />
+                                    <HyperlinkButton Content="mcpmarket.com" NavigateUri="https://mcpmarket.com/" Padding="0" Margin="0,0,14,0" FontSize="12" />
+                                </WrapPanel>
+                                <TextBlock Text="Only add a server you trust. One added as a command is a program that runs on the computer Citraia is on, and any server&apos;s tools can act on your behalf. Being listed on these sites does not make a server safe." FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" Margin="0,0,0,6" />
                                 <TextBlock Text="Paste a server's own {&quot;mcpServers&quot;: {...}} config (most MCP servers' docs give you this)" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap" />
                                 <TextBox Text="{Binding PendingMcpServerConfigJson}" AcceptsReturn="True" Height="80" TextWrapping="Wrap" FontFamily="Consolas" FontSize="12" />
                                 <Button Classes="primary" Content="Import" Command="{Binding ImportMcpServerConfigJsonCommand}" HorizontalAlignment="Left" Padding="10,4" />
