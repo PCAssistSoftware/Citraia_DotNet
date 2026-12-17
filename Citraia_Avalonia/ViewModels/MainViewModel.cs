@@ -1481,7 +1481,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         var typed = InputText;
         InputText = ContinuePrompt;
         await SendAsync();
-        InputText = typed;
+        InputText = string.Join("\n\n", new[] { typed.Trim(), InputText.Trim() }.Where(t => t.Length > 0)); // keep anything given back meanwhile
     }
 
     private bool CanSend() => !IsBusy && !string.IsNullOrWhiteSpace(InputText) && !string.IsNullOrWhiteSpace(SelectedModel) && AttachedImageVisionWarningText is null;
@@ -1509,6 +1509,39 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         UpdateQueuedStrip();
     }
 
+    // Interrupt: stop the reply, keep what it has written, and send the new message straight away (see TurnInterrupt).
+    private bool _replying;              // a chat reply is streaming (not a picture being drawn), so it can be interrupted
+    private string? _interruptMessage;   // what to send as soon as the interrupted reply has ended
+    private string? _interruptNote;      // what the model is told with that message
+
+    /// <summary>Whether the Interrupt button is shown: a reply is running and there is something to interrupt it with.</summary>
+    public bool CanInterrupt => _replying && _interruptMessage is null && (!string.IsNullOrWhiteSpace(InputText) || _steering?.Waiting.Count > 0);
+
+    private void SetReplying(bool value)
+    {
+        _replying = value;
+        OnPropertyChanged(nameof(CanInterrupt));
+    }
+
+    [RelayCommand]
+    private async Task InterruptAsync()
+    {
+        if (!_replying || _generationCts is null) return;
+        if (InputIsCommand)
+        {
+            await RunCommandAsync(); // a command does not stop anything
+            return;
+        }
+        var words = _steering?.Cancel() ?? [];
+        var typed = SlashCommands.Unescape(InputText ?? "").Trim();
+        if (typed.Length > 0) words.Add(typed);
+        if (words.Count == 0) return;
+        _interruptMessage = string.Join("\n\n", words);
+        InputText = "";
+        UpdateQueuedStrip();
+        _generationCts.Cancel();
+    }
+
     private void OnSteeringChanged() => Avalonia.Threading.Dispatcher.UIThread.Post(UpdateQueuedStrip);
 
     private void UpdateQueuedStrip()
@@ -1518,6 +1551,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
         QueuedStripText = waiting.Count > 0
             ? "Queued, goes to the assistant at its next step: " + string.Join(" / ", waiting)
             : handedOver is not null ? "Handed to the assistant: " + handedOver : null;
+        OnPropertyChanged(nameof(CanInterrupt));
     }
 
     /// <summary>The cross on the strip: take the waiting messages back into the box.</summary>
@@ -1561,6 +1595,17 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             {
                 unsent.InsertRange(0, applied); // the turn did not keep them: nothing is lost
             }
+        }
+
+        if (_interruptMessage is { } interrupting)
+        {
+            _interruptMessage = null;
+            unsent.Add(interrupting);
+            if (!string.IsNullOrWhiteSpace(InputText)) unsent.Add(InputText.Trim()); // typed in the moment between: it goes too
+            var message = string.Join("\n\n", unsent);
+            InputText = message.StartsWith('/') ? "/" + message : message;
+            if (CanSend()) await SendAsync(); // cannot send now: the text stays in the box
+            return;
         }
 
         if (unsent.Count == 0) return;
@@ -1762,6 +1807,8 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     {
         var userText = InputText.Trim();
         InputText = "";
+        var interruptNote = _interruptNote; // set when this message interrupted the last reply
+        _interruptNote = null;
 
         // A newer message makes any Continue button on an older cut-off reply stale.
         foreach (var older in Messages) older.CanContinue = false;
@@ -1884,7 +1931,9 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             var volatileContextSections = new List<string> { TimeAwareness.BuildTimeAwarenessText() };
             if (!string.IsNullOrEmpty(relevantMemoriesText)) volatileContextSections.Add(relevantMemoriesText);
             if (!string.IsNullOrEmpty(knowledgeText)) volatileContextSections.Add(knowledgeText);
+            if (interruptNote is not null) volatileContextSections.Add(interruptNote); // last, directly in front of the person's words
             var volatileContextText = string.Join("\n\n", volatileContextSections);
+            var toolsRun = new Dictionary<string, (string Call, string? Result)>(); // in case this reply is interrupted
 
             // A single stuck/looping completion otherwise has nothing
             // bounding it (Lemonade has been seen running a request past 80,000+
@@ -1905,6 +1954,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
 
             var overflowRetried = false;
         streamAgain:
+            SetReplying(true);
             try
             {
                 // StripOldImageContent's result, not _history itself - the
@@ -2015,6 +2065,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                         else if (content is FunctionCallContent functionCall && !assistantBubble.ToolCalls.Any(t => t.CallId == functionCall.CallId))
                         {
                             assistantBubble.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId, RanAt = DateTime.Now });
+                            toolsRun[functionCall.CallId] = ($"{functionCall.Name} {JsonSerializer.Serialize(functionCall.Arguments)}", null);
                             _avatar.OnThinking();
                         }
                         else if (content is FunctionResultContent functionResult)
@@ -2025,6 +2076,8 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                                 matchingCall.Succeeded = functionResult.Exception is null;
                                 matchingCall.ErrorMessage = functionResult.Exception?.Message;
                             }
+                            if (toolsRun.TryGetValue(functionResult.CallId, out var run))
+                                toolsRun[functionResult.CallId] = (run.Call, functionResult.Exception?.Message ?? functionResult.Result?.ToString() ?? "");
                         }
                     }
                 }
@@ -2033,6 +2086,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             {
                 // Lemonade refused the request as longer than the model's context window. Once, and only while no tool
                 // has run (a retry would run them again), fold the older messages into a summary and ask again.
+                SetReplying(false);
                 overflowRetried = true;
                 fullReply.Clear();
                 fullReasoning.Clear();
@@ -2049,10 +2103,22 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
                 // watched arrive is still worth keeping.
                 wasCancelled = true;
                 avatarStopped = true;
-                if (fullReply.Length > 0) fullReply.Append(' ');
-                fullReply.Append("[Stopped]");
+                if (_interruptMessage is not null)
+                {
+                    var kept = TurnInterrupt.KeptText(fullReply.ToString());
+                    fullReply.Clear();
+                    fullReply.Append(kept);
+                    _interruptNote = TurnInterrupt.Note(toolsRun.Values);
+                }
+                else
+                {
+                    if (fullReply.Length > 0) fullReply.Append(' ');
+                    fullReply.Append("[Stopped]");
+                }
                 assistantBubble.Text = fullReply.ToString();
             }
+
+            SetReplying(false);
 
             // Covers the edge case where the stream ends (cancelled, or a
             // genuine error) while still mid-prompt-processing - without
@@ -2167,6 +2233,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
             if (avatarStopped) _avatar.TurnStopped();
             else _avatar.TurnFinished(ok: !avatarFailed);
             assistantBubble.IsStreaming = false;
+            SetReplying(false);
             _generationCts = null;
             IsBusy = false;
             SendCommand.NotifyCanExecuteChanged();
@@ -2746,6 +2813,7 @@ public partial class MainViewModel : ObservableObject, ISlashCommandHost
     {
         SendCommand.NotifyCanExecuteChanged();
         if (!string.IsNullOrEmpty(value)) _avatar?.Typing(); // null only while the constructor is still running
+        OnPropertyChanged(nameof(CanInterrupt));
         OnPropertyChanged(nameof(CommandSuggestions));
         OnPropertyChanged(nameof(HasCommandSuggestions));
     }

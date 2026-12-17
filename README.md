@@ -91,6 +91,7 @@ then browse to `http://localhost:5031`. To use the microphone from another compu
 
 - Streaming replies, with a collapsible "thinking" panel for models that return separate reasoning content
 - Type while the assistant is working - press Enter and your message waits in a queue; if the assistant is using tools it is given the message at its next step, otherwise it is sent as soon as the reply ends
+- Interrupt (Blazor and Avalonia) - when you have typed (or queued) a message while a reply is running, a lightning-bolt button appears beside Stop. It stops the reply, keeps what was already written (marked as interrupted) and sends your message straight away, telling the model that it arrived while it was still working and what the tools it had already run returned
 - A reply cut off at the longest-reply limit (Settings -> Assistant) gets a Continue button that asks the model to carry on from where it stopped
 - Model selector grouped by capability (Chat / Image / Embedding / Other), read live from Lemonade
 - Model details panel - capabilities, context window, size, backend, whether the model fits in memory, and the real launch arguments for the loaded model

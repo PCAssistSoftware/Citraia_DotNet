@@ -955,27 +955,37 @@
                          TextWrapping="Wrap"
                          MaxHeight="140"
                          VerticalAlignment="Bottom" />
-                <!-- Send/Stop occupy the same slot, toggled by IsBusy - there was previously no way at all to escape a stuck/runaway generation from this app. -->
-                <Button Grid.Column="3"
-                        Classes="primary"
-                        Width="38" Height="38" Padding="0"
-                        ToolTip.Tip="Send (Enter)"
-                        Command="{Binding SendCommand}"
-                        IsVisible="{Binding !IsBusy}"
-                        Margin="8,0,0,0"
-                        VerticalAlignment="Bottom">
-                    <ctl:Icon Kind="send" Width="18" Height="18" HorizontalAlignment="Center" />
-                </Button>
-                <Button Grid.Column="3"
-                        Classes="danger"
-                        Width="38" Height="38" Padding="0"
-                        ToolTip.Tip="Stop"
-                        Command="{Binding StopCommand}"
-                        IsVisible="{Binding IsBusy}"
-                        Margin="8,0,0,0"
-                        VerticalAlignment="Bottom">
-                    <ctl:Icon Kind="stop" Width="16" Height="16" HorizontalAlignment="Center" />
-                </Button>
+                <!-- Send/Stop occupy the same slot, toggled by IsBusy; Interrupt joins Stop while there is something to send. -->
+                <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <Button Width="38" Height="38" Padding="0"
+                            ToolTip.Tip="Interrupt: stop this reply and send your message now"
+                            Command="{Binding InterruptCommand}"
+                            IsVisible="{Binding CanInterrupt}"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Bottom">
+                        <ctl:Icon Kind="zap" Width="18" Height="18" HorizontalAlignment="Center" />
+                    </Button>
+                    <Button
+                            Classes="primary"
+                            Width="38" Height="38" Padding="0"
+                            ToolTip.Tip="Send (Enter)"
+                            Command="{Binding SendCommand}"
+                            IsVisible="{Binding !IsBusy}"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Bottom">
+                        <ctl:Icon Kind="send" Width="18" Height="18" HorizontalAlignment="Center" />
+                    </Button>
+                    <Button
+                            Classes="danger"
+                            Width="38" Height="38" Padding="0"
+                            ToolTip.Tip="Stop"
+                            Command="{Binding StopCommand}"
+                            IsVisible="{Binding IsBusy}"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Bottom">
+                        <ctl:Icon Kind="stop" Width="16" Height="16" HorizontalAlignment="Center" />
+                    </Button>
+</StackPanel>
             </Grid>
             </StackPanel>
         </Grid>

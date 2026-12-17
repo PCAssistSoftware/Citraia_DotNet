@@ -1134,6 +1134,13 @@
     border: none;
 }
 
+/* Shown beside Stop while a message is waiting to interrupt the reply. */
+.interrupt-button {
+    background: transparent;
+    color: var(--accent);
+    border: 1px solid var(--accent);
+}
+
 /* Primary action button (Send). */
 .send-button {
     background: var(--user-bubble-bg);
@@ -1679,8 +1686,14 @@ details.thinking > summary:hover {
         flex: 1 1 100%;
     }
 
-    .input-row > .send-button {
+    .input-row > .send-button,
+    .input-row > .stop-button,
+    .input-row > .interrupt-button {
         margin-left: auto;
+    }
+
+    .input-row > .interrupt-button ~ .stop-button {
+        margin-left: 0;
     }
 }
 

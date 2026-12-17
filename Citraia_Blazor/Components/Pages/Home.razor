@@ -414,6 +414,10 @@
                       placeholder="@(_isBusy ? "Type to queue a message for the assistant (Enter)" : "Type a message, or / for commands...")" class="input-box"></textarea>
             @if (_isBusy)
             {
+                @if (CanInterrupt)
+                {
+                    <button class="interrupt-button icon-only" id="interrupt-button" title="Interrupt: stop this reply and send your message now" aria-label="Interrupt" @onclick="InterruptAsync"><Icon Name="zap" Size="18" /></button>
+                }
                 <button class="stop-button icon-only" title="Stop" aria-label="Stop" @onclick="StopGeneration"><Icon Name="stop" Size="16" /></button>
             }
             else
@@ -2577,6 +2581,28 @@
         _inputText = string.Join("\n\n", waiting);
     }
 
+    // Interrupt: stop the reply, keep what it has written, and send the new message straight away (see TurnInterrupt).
+    private bool _replying;              // a chat reply is streaming (not a picture being drawn), so it can be interrupted
+    private string? _interruptMessage;   // what to send as soon as the interrupted reply has ended
+    private string? _interruptNote;      // what the model is told with that message
+
+    private bool CanInterrupt => _replying && _interruptMessage is null && (!string.IsNullOrWhiteSpace(_inputText) || _steering?.Waiting.Count > 0);
+
+    private async Task InterruptAsync()
+    {
+        if (!_replying || _sendCts is null) return;
+        if (await TryRunCommandAsync()) return; // a command does not stop anything
+        if (!_replying || _sendCts is null) return; // the reply ended meanwhile
+        var words = _steering?.Cancel() ?? [];
+        var typed = SlashCommands.Unescape(_inputText).Trim();
+        if (typed.Length > 0) words.Add(typed);
+        if (words.Count == 0) return;
+        _interruptMessage = string.Join("\n\n", words);
+        _inputText = "";
+        _steeringHandedOver = null;
+        _sendCts.Cancel();
+    }
+
     /// <summary>After a turn: show and save the messages the assistant was given, and send (or give back) the rest.</summary>
     private async Task AfterTurnAsync()
     {
@@ -2604,6 +2630,18 @@
             {
                 unsent.InsertRange(0, applied); // the turn did not keep them: nothing is lost
             }
+        }
+
+        if (_interruptMessage is { } interrupting)
+        {
+            _interruptMessage = null;
+            unsent.Add(interrupting);
+            if (_inputText.Trim().Length > 0) unsent.Add(_inputText.Trim()); // typed in the moment between: it goes too
+            var message = string.Join("\n\n", unsent);
+            _inputText = message.StartsWith('/') ? "/" + message : message;
+            StateHasChanged();
+            await SendAsync();
+            return;
         }
 
         if (unsent.Count > 0)
@@ -2885,6 +2923,8 @@
 
         _inputText = "";
         _isBusy = true;
+        var interruptNote = _interruptNote; // set when this message interrupted the last reply
+        _interruptNote = null;
         _avatar?.TurnStarted();
 
         // _history[0] only gets the STABLE refresh here (see
@@ -2993,6 +3033,9 @@
         // never goes into _history, only into the outgoing copy below.
         var volatileContextText = await BuildLiveTurnContextTextAsync(userText);
         RefreshStableSystemPrompt();
+        if (interruptNote is not null) // last, so that it sits directly in front of the person's words
+            volatileContextText = string.IsNullOrEmpty(volatileContextText) ? interruptNote : $"{volatileContextText}\n\n{interruptNote}";
+        var toolsRun = new Dictionary<string, (string Call, string? Result)>(); // in case this reply is interrupted
 
         var fullReply = new System.Text.StringBuilder();
         var fullReasoning = new System.Text.StringBuilder();
@@ -3044,6 +3087,7 @@
         if (reading) await BeginVoiceAsync(assistantMessage.VoiceId);
     streamAgain:
         _sendCts = cts; // the finally below clears it, so a retry puts the Stop button's target back
+        _replying = true;
         var outgoingMessages = AppendVolatileContext(StripOldImageContent(_history), volatileContextText);
         try
         {
@@ -3067,6 +3111,7 @@
                     else if (content is FunctionCallContent functionCall && !assistantMessage.ToolCalls.Any(t => t.CallId == functionCall.CallId))
                     {
                         assistantMessage.ToolCalls.Add(new ToolCallResult { Name = functionCall.Name, CallId = functionCall.CallId, RanAt = DateTime.Now });
+                        toolsRun[functionCall.CallId] = ($"{functionCall.Name} {System.Text.Json.JsonSerializer.Serialize(functionCall.Arguments)}", null);
                         _avatar?.OnThinking();
                     }
                     else if (content is FunctionResultContent functionResult)
@@ -3077,6 +3122,8 @@
                             matchingCall.Succeeded = functionResult.Exception is null;
                             matchingCall.ErrorMessage = functionResult.Exception?.Message;
                         }
+                        if (toolsRun.TryGetValue(functionResult.CallId, out var run))
+                            toolsRun[functionResult.CallId] = (run.Call, functionResult.Exception?.Message ?? functionResult.Result?.ToString() ?? "");
                     }
                 }
 
@@ -3124,8 +3171,18 @@
             // than discarding it - a partial answer the user watched arrive
             // is still worth keeping.
             wasCancelled = true;
-            if (fullReply.Length > 0) fullReply.Append(' ');
-            fullReply.Append("[Stopped]");
+            if (_interruptMessage is not null)
+            {
+                var kept = TurnInterrupt.KeptText(fullReply.ToString());
+                fullReply.Clear();
+                fullReply.Append(kept);
+                _interruptNote = TurnInterrupt.Note(toolsRun.Values);
+            }
+            else
+            {
+                if (fullReply.Length > 0) fullReply.Append(' ');
+                fullReply.Append("[Stopped]");
+            }
             assistantMessage.Text = fullReply.ToString();
         }
         catch (Exception ex)
@@ -3150,6 +3207,7 @@
         finally
         {
             _sendCts = null;
+            _replying = false;
         }
 
         // Safety net: a cancelled or errored reply might never
@@ -3257,7 +3315,7 @@
         var typed = _inputText;
         _inputText = ContinuePrompt;
         await SendAsync();
-        _inputText = typed;
+        _inputText = string.Join("\n\n", new[] { typed.Trim(), _inputText.Trim() }.Where(t => t.Length > 0)); // keep anything given back meanwhile
         StateHasChanged();
     }
 
